@@ -26,10 +26,12 @@ Decisions already made:
 - Planner plans several steps per call over a compact numbered element list; never one LLM call
   per keystroke.
 - Modes: Auto / Dictation / Command (dictated text must never be executed as a command).
-- **Where it runs:** the Kartam server runs on BharatGen's NeSA servers at IIT Bombay as Docker
-  containers behind nginx (TLS). One service (modular monolith), stateless across connections:
-  a WebSocket session lives on one replica. Kubernetes only when one host or manual rollouts
-  stop being enough; the stateless design keeps that move cheap.
+- **Where it runs:** AWS is the primary site: Docker containers, 2+ replicas behind a load
+  balancer (TLS, WebSocket). If AWS fails, a DNS health check moves clients to the failover
+  site, BharatGen's NeSA servers at IIT Bombay, running the same image; clients just reconnect.
+  One service (modular monolith), stateless across connections: a WebSocket session lives on one
+  replica, and Postgres (replicated to the standby) is the only state. Kubernetes only when
+  manual scaling, deploys or failover stop being enough. NeSA is the failover, not the headline.
 - **Identity:** Google OAuth (desktop app signs in through the system browser, PKCE + loopback
   redirect); the server verifies the Google ID token and issues its own short-lived tokens.
   Replaces the per-device keys below once built. Mancha keys stay on the server only.
