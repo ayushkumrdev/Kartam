@@ -2,12 +2,18 @@
 //! and read the window's text. Exact, fast, free, and the same tree screen readers use.
 //! When nothing matches, the server falls back to the vision model.
 
-use std::time::{Duration, Instant};
+use std::{
+    mem::ManuallyDrop,
+    time::{Duration, Instant},
+};
 
 use windows::{
-    core::{BSTR, VARIANT},
+    core::BSTR,
     Win32::{
-        System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED},
+        System::{
+            Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED},
+            Variant::{VariantClear, VARIANT, VT_BSTR, VT_I4},
+        },
         UI::{Accessibility::*, WindowsAndMessaging::GetForegroundWindow},
     },
 };
@@ -16,6 +22,38 @@ use super::win::click_at;
 use crate::protocol::{Outcome, Target};
 
 const MAX_READ_CHARS: i32 = 6000;
+
+/// A VARIANT that frees itself.
+struct Var(VARIANT);
+
+impl Var {
+    fn str(s: &str) -> Self {
+        let mut v = VARIANT::default();
+        unsafe {
+            let inner = &mut *v.Anonymous.Anonymous;
+            inner.vt = VT_BSTR;
+            inner.Anonymous.bstrVal = ManuallyDrop::new(BSTR::from(s));
+        }
+        Var(v)
+    }
+    fn i32(n: i32) -> Self {
+        let mut v = VARIANT::default();
+        unsafe {
+            let inner = &mut *v.Anonymous.Anonymous;
+            inner.vt = VT_I4;
+            inner.Anonymous.lVal = n;
+        }
+        Var(v)
+    }
+}
+
+impl Drop for Var {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = VariantClear(&mut self.0);
+        }
+    }
+}
 
 fn automation() -> windows::core::Result<IUIAutomation> {
     unsafe {
@@ -50,9 +88,9 @@ fn find_all(
     unsafe {
         let root = uia.ElementFromHandle(GetForegroundWindow())?;
         let cond: IUIAutomationCondition = if let Some(id) = &t.automation_id {
-            uia.CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from(BSTR::from(id)))?
+            uia.CreatePropertyCondition(UIA_AutomationIdPropertyId, &Var::str(id).0)?
         } else if let Some(ct) = t.role.as_deref().and_then(control_type) {
-            uia.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(ct.0))?
+            uia.CreatePropertyCondition(UIA_ControlTypePropertyId, &Var::i32(ct.0).0)?
         } else {
             uia.ControlViewCondition()?
         };
@@ -155,7 +193,7 @@ pub fn read_screen() -> Outcome {
             let root = uia.ElementFromHandle(GetForegroundWindow())?;
             let doc_cond = uia.CreatePropertyCondition(
                 UIA_ControlTypePropertyId,
-                &VARIANT::from(UIA_DocumentControlTypeId.0),
+                &Var::i32(UIA_DocumentControlTypeId.0).0,
             )?;
             if let Ok(doc) = root.FindFirst(TreeScope_Descendants, &doc_cond) {
                 if let Ok(tp) =
@@ -169,7 +207,7 @@ pub fn read_screen() -> Outcome {
             }
             let text_cond = uia.CreatePropertyCondition(
                 UIA_ControlTypePropertyId,
-                &VARIANT::from(UIA_TextControlTypeId.0),
+                &Var::i32(UIA_TextControlTypeId.0).0,
             )?;
             let arr = root.FindAll(TreeScope_Descendants, &text_cond)?;
             let mut out = String::new();
