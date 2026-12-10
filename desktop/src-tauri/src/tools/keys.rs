@@ -33,6 +33,9 @@ fn vk(name: &str) -> Option<(VIRTUAL_KEY, bool)> {
         "volume_up" => (VK_VOLUME_UP, true),
         "volume_down" => (VK_VOLUME_DOWN, true),
         "volume_mute" => (VK_VOLUME_MUTE, true),
+        // The +/= and -/_ keys: ctrl+plus and ctrl+minus zoom in browsers and Office.
+        "plus" | "+" | "=" | "equals" => (VK_OEM_PLUS, false),
+        "minus" | "-" => (VK_OEM_MINUS, false),
         s if s.len() == 1 => {
             let c = s.as_bytes()[0].to_ascii_uppercase();
             if c.is_ascii_alphanumeric() {

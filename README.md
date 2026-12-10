@@ -4,7 +4,7 @@ Use your Windows computer by speaking, in your own language.
 Say *"youtube pe kesariya chalao"*, *"व्हाट्सएप खोलो"* or *"volume up by 20"*, and it happens.
 
 Built first for blind and low-vision people, people with motor impairments, older people,
-and people who read little English. Runs on BharatGen models on our own GPUs.
+and people who read little English. Runs on BharatGen models through the Mancha platform.
 
 ## How a command flows
 
@@ -35,21 +35,23 @@ Each command takes the cheapest route that works. Anything that can't be undone
 - [x] Overlay: bottom-centre pill that never steals focus; Yes/No buttons; earcons; spoken replies
 - [x] Tools: open_app, focus_app, open_url, press_keys, type_text (any script), scroll,
       click / wait_for / read_screen through UI Automation
-- [ ] Host speech recognition on the H100s and run the 3-model bake-off
-- [ ] Silero VAD + Opus streaming
-- [ ] Param2 planner on vLLM
-- [ ] Vision fallback (Holo2-8B, then Lakshya)
+- [x] Laptop-first routing: matcher and saved plans run in the desktop app (v2 step 1)
+- [x] Per-device keys and short-lived session tokens
+- [x] Param planner through Mancha
+- [ ] Shrutam speech recognition through Mancha (needs model access on the key)
+- [ ] Silero VAD + streamed audio
+- [ ] Multi-step planner over numbered element lists
+- [ ] Vision fallback through Mancha (Patram, then a grounding model)
 
 ## Run it
 
-**Server** (any Linux box; GPU only needed once models are hosted):
+**Server** (any Linux box, no GPU: all models are called through Mancha's API):
 
 ```bash
 cd server
 uv sync
 uv run uvicorn kartam_server.app:app --host 0.0.0.0 --port 8765
-# Optional, once hosted:
-#   KARTAM_ASR_URL=http://gpu-node:8001  KARTAM_PLANNER_URL=http://gpu-node:8000
+# Models: copy .env.example to .env and set the Mancha URL and key.
 ```
 
 **Desktop**: every push builds a Windows installer in GitHub Actions

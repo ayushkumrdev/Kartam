@@ -17,8 +17,12 @@ Decisions already made:
 - Act through **app APIs first** (media session, Core Audio, URI schemes, Office COM, Windows
   MCP connectors), then **UI Automation**, then keys. Clicking by coordinates is last.
 - No Playwright (needs a separate browser). No LangGraph for now. No continuous screenshots.
-- Vision fallback = **Holo2-4B** (Apache 2.0), only when the accessibility tree has no match,
-  behind a per-user switch. Not before GPU access arrives. Holo2-30B is research-only: don't use.
+- **All models are BharatGen models, used only through Mancha's APIs.** Mancha hosts and
+  serves them; Kartam never self-hosts a model (no vLLM, no GPU deployment in this repo).
+  Kartam's own code is the gateway (FastAPI) and the desktop app.
+- Vision fallback (only when the accessibility tree has no match, behind a per-user switch):
+  a BharatGen vision model on Mancha. Patram1.5-7B for reading screens/documents now; a
+  grounding model (e.g. Lakshya) when Mancha offers one. Holo2 is not a BharatGen model: don't use.
 - Planner plans several steps per call over a compact numbered element list; never one LLM call
   per keystroke.
 - Modes: Auto / Dictation / Command (dictated text must never be executed as a command).
@@ -27,6 +31,9 @@ Decisions already made:
 
 - Base URL: `https://llm-dev-mancha.bharatgen.dev` (`/v1/chat/completions`, `/v1/audio/transcriptions`)
 - Planner: `bharatgen-param` · Speech recognition: `shrutam-2.5` (`language="hi"`)
+- `bharatgen-param` is a reasoning model: always send `chat_template_kwargs.enable_thinking=false`
+  (default; `KARTAM_PLANNER_THINKING`). With thinking on it never answered within 1500 tokens.
+- Speech output: Sooktam via Mancha when available. Translation: `param-translate`.
 - Documents and images: `Patram1.5-7B` (image as `data:image/png;base64,...`)
 - Keys live ONLY in `server/.env` (git-ignored). Never write a key into code, docs, tests or commits.
 - Known: as of 2026-12-10 the current key lists `bharatgen-param`, `param-translate`,
@@ -88,6 +95,6 @@ pushing Windows code, check API signatures against the `windows` 0.61 crate sour
 4. Fast UIA: cache requests, scoped search, event-fed screen mirror, postcondition checks.
 5. Param planner: multi-step plans, numbered element lists, cached prompt prefix, learned saved plans.
 6. Dictation/Command modes, correction, element navigation, selection actions.
-7. Holo2-4B fallback once GPU access arrives.
+7. Vision fallback through Mancha (Patram for reading; grounding model when Mancha serves one).
 8. Production polish: settings + first-run setup, signed auto-updates, metrics, retention,
    Docker deployment, full test suite.

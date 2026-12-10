@@ -1,0 +1,25 @@
+{
+ "_comment": "Commands the laptop matcher can't handle, so they reach the Param planner. `ok_tools`: acceptable FIRST actions. Used by scripts/bench_mancha.py. Grow this with real user commands.",
+ "cases": [
+  {"text": "YouTube kholo aur Arijit Singh search karo", "lang": "hi", "ok_tools": ["open_url"]},
+  {"text": "मेरा बिजली का बिल डाउनलोड करके documents में सेव करो", "lang": "hi", "ok_tools": ["open_url", "ask_user", "open_app"]},
+  {"text": "download my electricity bill", "lang": "en", "ok_tools": ["open_url", "ask_user"]},
+  {"text": "WhatsApp पर मम्मी को मैसेज भेजो कि मैं देर से आऊँगा", "lang": "hi", "ok_tools": ["open_app", "focus_app", "open_url"]},
+  {"text": "Ramesh ko email karo ki meeting kal 3 baje hai", "lang": "hi", "ok_tools": ["open_url", "open_app", "ask_user"]},
+  {"text": "write an email to my manager asking for leave on Friday", "lang": "en", "ok_tools": ["open_url", "open_app", "ask_user"]},
+  {"text": "आज का मौसम बताओ", "lang": "hi", "ok_tools": ["open_url"]},
+  {"text": "what's the weather in Pune tomorrow", "lang": "en", "ok_tools": ["open_url"]},
+  {"text": "Notepad mein ek shopping list banao: doodh, bread, ande", "lang": "hi", "ok_tools": ["open_app"]},
+  {"text": "save this page as PDF in Documents", "lang": "en", "ok_tools": ["press_keys"]},
+  {"text": "इस पेज को बुकमार्क कर दो", "lang": "hi", "ok_tools": ["press_keys"]},
+  {"text": "Gmail kholo aur sabse naya mail padho", "lang": "hi", "ok_tools": ["open_url"]},
+  {"text": "find the Excel file Priya sent last week", "lang": "en", "ok_tools": ["open_app", "open_url", "ask_user", "press_keys"]},
+  {"text": "screen ki brightness kam karo", "lang": "hi", "ok_tools": ["open_app", "press_keys"]},
+  {"text": "turn on bluetooth", "lang": "en", "ok_tools": ["open_app"]},
+  {"text": "मुझे दिल्ली से मुंबई की ट्रेन दिखाओ", "lang": "hi", "ok_tools": ["open_url"]},
+  {"text": "zoom in on this page", "lang": "en", "ok_tools": ["press_keys"]},
+  {"text": "Spotify pe lofi playlist lagao", "lang": "hi", "ok_tools": ["open_app", "open_url"]},
+  {"text": "copy everything on this page", "lang": "en", "ok_tools": ["press_keys"]},
+  {"text": "मेरे कैलेंडर में कल सुबह दस बजे डॉक्टर अपॉइंटमेंट जोड़ो", "lang": "hi", "ok_tools": ["open_url", "open_app"]}
+ ]
+}
