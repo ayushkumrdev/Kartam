@@ -20,9 +20,10 @@ from .session import Session
 log = structlog.get_logger()
 app = FastAPI(title="Sangam gateway", version=__version__)
 
-asr = (OpenAICompatibleAsr(settings.asr_url, settings.asr_model) if settings.asr_url
-       else NoAsr())
-planner = (OpenAIPlanner(settings.planner_url, settings.planner_model) if settings.planner_url
+asr = (OpenAICompatibleAsr(settings.asr_url, settings.asr_model, settings.asr_api_key)
+       if settings.asr_url else NoAsr())
+planner = (OpenAIPlanner(settings.planner_url, settings.planner_model,
+                         settings.planner_api_key) if settings.planner_url
            else NullPlanner())
 
 
