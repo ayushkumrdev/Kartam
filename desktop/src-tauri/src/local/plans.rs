@@ -11,7 +11,8 @@ use super::lexicon::{find_app, parse_number, phrase};
 use super::matcher::Match;
 use crate::protocol::{Action, Tool};
 
-/// Intents the router handles itself (no desktop action).
+/// Intents the router handles itself (no desktop action); see `Runtime::on_user_text`.
+#[cfg(test)]
 pub const CONTROL_INTENTS: &[&str] = &["stop", "repeat", "slower"];
 
 /// Windows volume keys move the level by 2 points per press.
