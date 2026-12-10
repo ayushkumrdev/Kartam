@@ -1,0 +1,277 @@
+{
+ "_comment": "Command → intent cases. Used by server/tests/test_matcher.py AND the desktop app's cargo tests. Add a case (English, Hinglish, Devanagari) for every new rule.",
+ "cases": [
+  {
+   "text": "Pause",
+   "intent": "media_play_pause",
+   "slots": {}
+  },
+  {
+   "text": "play",
+   "intent": "media_play_pause",
+   "slots": {}
+  },
+  {
+   "text": "pause the video",
+   "intent": "media_play_pause",
+   "slots": {}
+  },
+  {
+   "text": "next song",
+   "intent": "media_next",
+   "slots": {}
+  },
+  {
+   "text": "volume up by 20",
+   "intent": "volume_up",
+   "slots": {
+    "n": "20"
+   }
+  },
+  {
+   "text": "volume down",
+   "intent": "volume_down",
+   "slots": {}
+  },
+  {
+   "text": "mute",
+   "intent": "mute",
+   "slots": {}
+  },
+  {
+   "text": "open WhatsApp",
+   "intent": "open_app",
+   "slots": {
+    "app": "whatsapp"
+   }
+  },
+  {
+   "text": "open a new tab",
+   "intent": "new_tab",
+   "slots": {}
+  },
+  {
+   "text": "close this tab",
+   "intent": "close_tab",
+   "slots": {}
+  },
+  {
+   "text": "close this",
+   "intent": "close_window",
+   "slots": {}
+  },
+  {
+   "text": "go back",
+   "intent": "go_back",
+   "slots": {}
+  },
+  {
+   "text": "go to Chrome",
+   "intent": "focus_app",
+   "slots": {
+    "app": "chrome"
+   }
+  },
+  {
+   "text": "scroll down",
+   "intent": "scroll",
+   "slots": {
+    "dir": "down"
+   }
+  },
+  {
+   "text": "play Kesariya on YouTube",
+   "intent": "play_youtube",
+   "slots": {
+    "q": "kesariya"
+   }
+  },
+  {
+   "text": "play kesariya",
+   "intent": "play_youtube",
+   "slots": {
+    "q": "kesariya"
+   }
+  },
+  {
+   "text": "search train times to Pune",
+   "intent": "search",
+   "slots": {
+    "q": "train times to pune"
+   }
+  },
+  {
+   "text": "read this page",
+   "intent": "read_screen",
+   "slots": {}
+  },
+  {
+   "text": "what's on the screen?",
+   "intent": "read_screen",
+   "slots": {}
+  },
+  {
+   "text": "click Submit",
+   "intent": "click",
+   "slots": {
+    "target": "submit"
+   }
+  },
+  {
+   "text": "type hello world",
+   "intent": "type_text",
+   "slots": {
+    "t": "hello world"
+   }
+  },
+  {
+   "text": "stop",
+   "intent": "stop",
+   "slots": {}
+  },
+  {
+   "text": "Hey Kartam, please open Notepad",
+   "intent": "open_app",
+   "slots": {
+    "app": "notepad"
+   }
+  },
+  {
+   "text": "ruko",
+   "intent": "stop",
+   "slots": {}
+  },
+  {
+   "text": "gaana roko",
+   "intent": "media_play_pause",
+   "slots": {}
+  },
+  {
+   "text": "agla gaana",
+   "intent": "media_next",
+   "slots": {}
+  },
+  {
+   "text": "awaaz badhao",
+   "intent": "volume_up",
+   "slots": {}
+  },
+  {
+   "text": "volume bees kam karo",
+   "intent": "volume_down",
+   "slots": {
+    "n": "bees"
+   }
+  },
+  {
+   "text": "whatsapp kholo",
+   "intent": "open_app",
+   "slots": {
+    "app": "whatsapp"
+   }
+  },
+  {
+   "text": "google chrome kholo",
+   "intent": "open_app",
+   "slots": {
+    "app": "google chrome"
+   }
+  },
+  {
+   "text": "youtube pe kesariya chalao",
+   "intent": "play_youtube",
+   "slots": {
+    "q": "kesariya"
+   }
+  },
+  {
+   "text": "kesariya youtube par lagao",
+   "intent": "play_youtube",
+   "slots": {
+    "q": "kesariya"
+   }
+  },
+  {
+   "text": "pune ki train dhundo",
+   "intent": "search",
+   "slots": {
+    "q": "pune ki train"
+   }
+  },
+  {
+   "text": "chrome pe jao",
+   "intent": "focus_app",
+   "slots": {
+    "app": "chrome"
+   }
+  },
+  {
+   "text": "peeche jao",
+   "intent": "go_back",
+   "slots": {}
+  },
+  {
+   "text": "naya tab kholo",
+   "intent": "new_tab",
+   "slots": {}
+  },
+  {
+   "text": "submit pe click karo",
+   "intent": "click",
+   "slots": {
+    "target": "submit"
+   }
+  },
+  {
+   "text": "isko band karo",
+   "intent": "close_window",
+   "slots": {}
+  },
+  {
+   "text": "niche scroll karo",
+   "intent": "scroll",
+   "slots": {
+    "dir": "niche"
+   }
+  },
+  {
+   "text": "रुको",
+   "intent": "stop",
+   "slots": {}
+  },
+  {
+   "text": "व्हाट्सएप खोलो।",
+   "intent": "open_app",
+   "slots": {
+    "app": "व्हाट्सएप"
+   }
+  },
+  {
+   "text": "यूट्यूब पर केसरिया चलाओ",
+   "intent": "play_youtube",
+   "slots": {
+    "q": "केसरिया"
+   }
+  },
+  {
+   "text": "आवाज़ बढ़ाओ",
+   "intent": "volume_up",
+   "slots": {}
+  },
+  {
+   "text": "अगला गाना",
+   "intent": "media_next",
+   "slots": {}
+  },
+  {
+   "text": "स्क्रीन पर क्या है",
+   "intent": "read_screen",
+   "slots": {}
+  },
+  {
+   "text": "पीछे जाओ",
+   "intent": "go_back",
+   "slots": {}
+  }
+ ]
+}

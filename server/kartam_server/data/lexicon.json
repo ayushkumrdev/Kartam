@@ -1,0 +1,280 @@
+{
+  "_comment": "Words Kartam knows without a model. Source of truth for BOTH the server (lexicon.py) and the desktop app (src-tauri/src/local/lexicon.rs). After editing, run: uv run python scripts/export_grammar.py",
+  "apps": [
+    {
+      "key": "chrome",
+      "display": "Chrome",
+      "aliases": [
+        "chrome",
+        "google chrome",
+        "क्रोम",
+        "गूगल क्रोम"
+      ],
+      "launch": "chrome"
+    },
+    {
+      "key": "edge",
+      "display": "Edge",
+      "aliases": [
+        "edge",
+        "microsoft edge",
+        "एज"
+      ],
+      "launch": "msedge"
+    },
+    {
+      "key": "browser",
+      "display": "Browser",
+      "aliases": [
+        "browser",
+        "web browser",
+        "ब्राउज़र",
+        "ब्राउजर"
+      ],
+      "launch": "http:"
+    },
+    {
+      "key": "whatsapp",
+      "display": "WhatsApp",
+      "aliases": [
+        "whatsapp",
+        "whats app",
+        "watsapp",
+        "व्हाट्सएप",
+        "व्हाट्सऐप",
+        "वॉट्सऐप"
+      ],
+      "launch": "whatsapp:"
+    },
+    {
+      "key": "youtube",
+      "display": "YouTube",
+      "aliases": [
+        "youtube",
+        "you tube",
+        "यूट्यूब"
+      ],
+      "url": "https://www.youtube.com"
+    },
+    {
+      "key": "gmail",
+      "display": "Gmail",
+      "aliases": [
+        "gmail",
+        "जीमेल"
+      ],
+      "url": "https://mail.google.com"
+    },
+    {
+      "key": "claude",
+      "display": "Claude",
+      "aliases": [
+        "claude",
+        "क्लॉड"
+      ],
+      "launch": "claude"
+    },
+    {
+      "key": "notepad",
+      "display": "Notepad",
+      "aliases": [
+        "notepad",
+        "नोटपैड"
+      ],
+      "launch": "notepad"
+    },
+    {
+      "key": "calculator",
+      "display": "Calculator",
+      "aliases": [
+        "calculator",
+        "calc",
+        "कैलकुलेटर"
+      ],
+      "launch": "calc"
+    },
+    {
+      "key": "explorer",
+      "display": "File Explorer",
+      "aliases": [
+        "file explorer",
+        "files",
+        "explorer",
+        "my files",
+        "फाइल",
+        "फाइलें"
+      ],
+      "launch": "explorer"
+    },
+    {
+      "key": "word",
+      "display": "Word",
+      "aliases": [
+        "word",
+        "microsoft word",
+        "वर्ड"
+      ],
+      "launch": "winword"
+    },
+    {
+      "key": "excel",
+      "display": "Excel",
+      "aliases": [
+        "excel",
+        "microsoft excel",
+        "एक्सेल"
+      ],
+      "launch": "excel"
+    },
+    {
+      "key": "settings",
+      "display": "Settings",
+      "aliases": [
+        "settings",
+        "सेटिंग्स",
+        "सेटिंग"
+      ],
+      "launch": "ms-settings:"
+    },
+    {
+      "key": "spotify",
+      "display": "Spotify",
+      "aliases": [
+        "spotify",
+        "स्पॉटिफाई"
+      ],
+      "launch": "spotify:"
+    }
+  ],
+  "fillers": [
+    "hey kartam",
+    "ok kartam",
+    "kartam",
+    "कर्तम",
+    "please",
+    "plz",
+    "pls",
+    "kindly",
+    "zara",
+    "jara",
+    "ज़रा",
+    "जरा",
+    "कृपया",
+    "na",
+    "ना",
+    "yaar",
+    "यार",
+    "now",
+    "abhi",
+    "अभी",
+    "jaldi",
+    "toh",
+    "to",
+    "can you",
+    "could you",
+    "will you"
+  ],
+  "numbers": {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "fifteen": 15,
+    "twenty": 20,
+    "twenty five": 25,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "a little": 5,
+    "a bit": 5,
+    "a lot": 30,
+    "ek": 1,
+    "do": 2,
+    "teen": 3,
+    "char": 4,
+    "chaar": 4,
+    "paanch": 5,
+    "panch": 5,
+    "das": 10,
+    "pandrah": 15,
+    "bees": 20,
+    "pachchis": 25,
+    "tees": 30,
+    "chalis": 40,
+    "pachas": 50,
+    "thoda": 5,
+    "thodi": 5,
+    "bahut": 30,
+    "zyada": 30,
+    "एक": 1,
+    "दो": 2,
+    "तीन": 3,
+    "चार": 4,
+    "पांच": 5,
+    "पाँच": 5,
+    "दस": 10,
+    "पंद्रह": 15,
+    "बीस": 20,
+    "पच्चीस": 25,
+    "तीस": 30,
+    "चालीस": 40,
+    "पचास": 50,
+    "थोड़ा": 5,
+    "थोड़ी": 5,
+    "बहुत": 30,
+    "ज़्यादा": 30,
+    "ज्यादा": 30
+  },
+  "phrases": {
+    "done": {
+      "hi": "हो गया",
+      "en": "Done"
+    },
+    "playing": {
+      "hi": "{q} चला रहा हूँ",
+      "en": "Playing {q}"
+    },
+    "paused": {
+      "hi": "रोक दिया",
+      "en": "Paused"
+    },
+    "opening": {
+      "hi": "{app} खोल रहा हूँ",
+      "en": "Opening {app}"
+    },
+    "searching": {
+      "hi": "{q} खोज रहा हूँ",
+      "en": "Searching {q}"
+    },
+    "stopped": {
+      "hi": "रुक गया",
+      "en": "Stopped"
+    },
+    "not_yet": {
+      "hi": "माफ़ कीजिए, यह मैं अभी नहीं कर सकता",
+      "en": "Sorry, I can't do that yet"
+    },
+    "confirm": {
+      "hi": "{what}. करूँ?",
+      "en": "{what}. Shall I?"
+    },
+    "cancelled": {
+      "hi": "ठीक है, नहीं किया",
+      "en": "Okay, cancelled"
+    },
+    "failed": {
+      "hi": "यह नहीं हो पाया",
+      "en": "That didn't work"
+    },
+    "offline": {
+      "hi": "सर्वर से नहीं जुड़ पाया, यह अभी नहीं हो सकता",
+      "en": "I can't reach the server for that right now"
+    }
+  }
+}

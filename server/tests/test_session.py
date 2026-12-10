@@ -109,3 +109,56 @@ async def test_spoken_answer_resolves_question():
     await s.task
     done = [m for m in sent if isinstance(m, Done)]
     assert done[-1].ok
+
+
+def test_devanagari_send_needs_confirmation():
+    from kartam_server import safety
+    from kartam_server.protocol import Action
+
+    def click(name):
+        return safety.check(Action(tool=Tool.CLICK, args={"target": {"name_contains": name}}))
+
+    for name in ["भेजो", "Send", "send karo", "Pay now"]:
+        assert click(name).needs_confirmation, name
+    for name in ["Sender name", "Inbox", "भेजोगे"]:
+        assert not click(name).needs_confirmation, name
+
+
+class FakeAsr:
+    def __init__(self, text):
+        self.text = text
+
+    async def transcribe(self, audio, codec, sample_rate):
+        return self.text
+
+
+async def test_local_routing_client_gets_the_transcript_back():
+    """A desktop that routes on its own gets only `heard`; the server does not act."""
+    from kartam_server.protocol import AudioEnd, AudioStart, Heard, Hello
+
+    sent = []
+
+    async def send(msg):
+        sent.append(msg)
+
+    s = Session(send, FakeAsr("pause"), NullPlanner())
+    await s.on_message(Hello(client_version="t", capabilities=["local_routing"]))
+    await s.on_message(AudioStart(codec="pcm16"))
+    s.on_audio(b"\0\0" * 160)
+    await s.on_message(AudioEnd())
+    assert any(isinstance(m, Heard) and m.final and m.text == "pause" for m in sent)
+    assert not any(isinstance(m, ActionMsg) for m in sent)
+    assert s.task is None
+
+
+async def test_old_clients_still_get_server_routing():
+    from kartam_server.protocol import AudioEnd, AudioStart, Hello
+
+    d = FakeDesktop()
+    d.session = Session(d.send, FakeAsr("pause"), NullPlanner(), action_timeout=1)
+    await d.session.on_message(Hello(client_version="t"))
+    await d.session.on_message(AudioStart(codec="pcm16"))
+    d.session.on_audio(b"\0\0" * 160)
+    await d.session.on_message(AudioEnd())
+    await d.session.task
+    assert [a.tool for a in d.actions] == [Tool.PRESS_KEYS]

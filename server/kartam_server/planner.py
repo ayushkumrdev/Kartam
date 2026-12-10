@@ -90,8 +90,11 @@ class OpenAIPlanner:
     """
 
     def __init__(self, base_url: str, model: str, api_key: str = "EMPTY", timeout: float = 8.0,
-                 transport: httpx.AsyncBaseTransport | None = None):
+                 transport: httpx.AsyncBaseTransport | None = None, thinking: bool = False):
         self.model = model
+        # Param on Mancha is a reasoning model: with thinking on it spent 1500+ tokens
+        # reasoning and never answered (measured 2026-12-10). Off, it answers in ~0.7 s.
+        self.thinking = thinking
         self.structured = True  # flips to False if the server rejects response_format
         self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
                                         headers={"Authorization": f"Bearer {api_key}"},
@@ -117,7 +120,8 @@ class OpenAIPlanner:
 
     async def _call(self, ctx: PlannerContext, extra: str | None = None) -> str:
         body = {"model": self.model, "messages": self._messages(ctx, extra),
-                "temperature": 0, "max_tokens": 300}
+                "temperature": 0, "max_tokens": 300,
+                "chat_template_kwargs": {"enable_thinking": self.thinking}}
         if self.structured:
             body["response_format"] = {"type": "json_schema",
                                        "json_schema": {"name": "action", "schema": ACTION_SCHEMA}}

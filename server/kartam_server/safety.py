@@ -12,10 +12,14 @@ import re
 
 from .protocol import IRREVERSIBLE_HINTS, Action, Tool
 
+# Whole words only. Python's \b does not count Devanagari vowel signs as word characters, so
+# "भेजो" would never match with \b; these look-arounds do. The desktop's Rust copy of this rule
+# (desktop/src-tauri/src/safety.rs) uses \b, which handles vowel signs correctly.
+_WORD = r"[\w\u0900-\u097f]"
 _IRREVERSIBLE = re.compile(
-    r"\b(" + "|".join(IRREVERSIBLE_HINTS)
+    rf"(?<!{_WORD})(" + "|".join(IRREVERSIBLE_HINTS)
     + r"|भेजो|भेजें|send karo|delete karo|हटाओ|डिलीट|pay now|place order|confirm order"
-    + r"|checkout|transfer|भुगतान)\b",
+    + rf"|checkout|transfer|भुगतान)(?!{_WORD})",
     re.IGNORECASE,
 )
 _SECRET_FIELD = re.compile(r"pass(word|code)?|otp|one.?time|cvv|pin\b|card number|captcha",

@@ -20,6 +20,7 @@ from .lexicon import phrase
 from .matcher import match
 from .planner import Planner, PlannerContext, Step
 from .protocol import (
+    LOCAL_ROUTING,
     Action,
     ActionMsg,
     AudioEnd,
@@ -58,6 +59,7 @@ class Session:
         self.max_planner_steps = max_planner_steps
 
         self.lang = "hi"
+        self.local_routing = False  # the desktop routes its own transcripts
         self.task: asyncio.Task | None = None
         self.pending: dict[str, asyncio.Future] = {}
         self.audio = bytearray()
@@ -72,6 +74,7 @@ class Session:
         match msg:
             case Hello():
                 self.lang = msg.reply_language
+                self.local_routing = LOCAL_ROUTING in msg.capabilities
                 await self.send(Status(state=State.IDLE))
             case AudioStart():
                 self.audio.clear()
@@ -106,6 +109,9 @@ class Session:
             await self.send(Status(state=State.ERROR, text="Couldn't hear that"))
             return
         await self.send(Heard(text=text, final=True))
+        if self.local_routing and not self.asking_id:
+            # The desktop decides: it acts on its own, or sends the text back for the planner.
+            return
         await self.on_command(text)
 
     # ── Commands ────────────────────────────────────────────────────────────────────────────

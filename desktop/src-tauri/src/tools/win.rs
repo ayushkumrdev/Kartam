@@ -51,7 +51,7 @@ pub fn open_app(name: &str) -> Outcome {
     if name.is_empty() {
         return Outcome::fail("no app name");
     }
-    if !safe_launch_name(name) {
+    if !crate::safety::safe_launch_name(name) {
         return Outcome::fail("I don't open that kind of program by voice");
     }
     if shell_open(name) {
@@ -65,22 +65,6 @@ pub fn open_app(name: &str) -> Outcome {
     sleep(Duration::from_millis(700));
     win(&["enter"]);
     Outcome::ok()
-}
-
-/// Names only: no paths, no scripts, no shells. A web page can never talk Kartam into
-/// running a file it downloaded.
-fn safe_launch_name(name: &str) -> bool {
-    const BLOCKED: &[&str] = &[
-        "cmd", "powershell", "pwsh", "wscript", "cscript", "mshta", "rundll32", "regsvr32",
-        "regedit", "reg", "certutil", "bitsadmin", "msiexec", "schtasks", "wmic",
-    ];
-    const BLOCKED_EXT: &[&str] = &[".bat", ".cmd", ".ps1", ".vbs", ".js", ".hta", ".scr", ".msi"];
-    let n = name.trim().to_lowercase();
-    let stem = n.trim_end_matches(".exe");
-    !(n.contains('\\') || n.contains('/') || n.contains("..")
-        || BLOCKED.contains(&stem)
-        || BLOCKED_EXT.iter().any(|e| n.ends_with(e))
-        || n.starts_with("file:"))
 }
 
 fn chord(k: &[&str]) -> Action {

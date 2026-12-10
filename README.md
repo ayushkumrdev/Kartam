@@ -63,6 +63,19 @@ uv run uvicorn kartam_server.app:app --host 0.0.0.0 --port 8765
 Point it at your server with the `KARTAM_SERVER` environment variable
 (default `ws://127.0.0.1:8765/v1/session`).
 
+Common commands (media, volume, open, switch, scroll, YouTube, search) run on the laptop
+itself, with no server call, even offline. The server handles the rest.
+
+**Device auth.** In production set `KARTAM_DEVICES_FILE=devices.json` and `KARTAM_TOKEN_SECRET`
+on the server, then register each laptop:
+
+```bash
+cd server && uv run python -m kartam_server.devices add ayush-laptop
+```
+
+On that laptop set the printed `KARTAM_DEVICE_ID` and `KARTAM_DEVICE_KEY`, and use a
+`wss://` server URL. The laptop trades its key for a 15-minute session token on each connect.
+
 **Tests**
 
 ```bash

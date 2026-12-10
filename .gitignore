@@ -16,3 +16,6 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
+
+# Device registry (key hashes, per deployment)
+server/devices.json

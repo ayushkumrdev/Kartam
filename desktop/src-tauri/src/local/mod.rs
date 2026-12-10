@@ -1,0 +1,287 @@
+//! Laptop-first routing (architecture v2, step 1).
+//!
+//! Every command, typed or heard, is tried here first: the command matcher and saved plans
+//! run on the laptop, so "pause", "volume up" or "youtube pe kesariya chalao" finish without
+//! a server call, and keep working when the network or the cluster is down. Only what the
+//! laptop cannot answer, or what needs a confirmation question, goes to the server.
+//!
+//! Every action, local or from the server, passes the laptop's own safety checks first.
+
+pub mod lexicon;
+pub mod matcher;
+pub mod plans;
+
+use std::{
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering::SeqCst},
+        Arc, Mutex, MutexGuard,
+    },
+    time::Instant,
+};
+
+use serde_json::json;
+use tauri::{AppHandle, Emitter};
+
+use crate::client::{Out, Sender};
+use crate::protocol::{Action, ClientMsg, Outcome, Tool};
+use crate::safety::{self, ConfirmGate, Verdict};
+use crate::tools;
+use lexicon::phrase;
+use matcher::Match;
+use plans::Plan;
+
+#[derive(Default)]
+struct State {
+    gate: ConfirmGate,
+    /// Kind of the server's open question ("confirm", "choice", "free"), if any.
+    ask_kind: Option<String>,
+    last_said: Option<String>,
+    /// The server is working on a command we handed it.
+    server_busy: bool,
+}
+
+pub struct Runtime {
+    app: AppHandle,
+    tx: Sender,
+    lang: String,
+    online: AtomicBool,
+    /// Bumped by every new command and by stop; a running local plan checks it between steps.
+    generation: AtomicU64,
+    /// Generation of the local plan that is running, 0 if none.
+    running: AtomicU64,
+    state: Mutex<State>,
+}
+
+/// Where a command came from. Spoken commands are recognised on the server and come back as
+/// `heard`; when the server is already waiting for an answer, it has used the text itself.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    Typed,
+    Heard,
+}
+
+impl Runtime {
+    pub fn new(app: AppHandle, tx: Sender, lang: String) -> Arc<Self> {
+        Arc::new(Self {
+            app,
+            tx,
+            lang,
+            online: AtomicBool::new(false),
+            generation: AtomicU64::new(0),
+            running: AtomicU64::new(0),
+            state: Mutex::new(State::default()),
+        })
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn send(&self, msg: ClientMsg) {
+        let _ = self.tx.send(Out::Json(msg));
+    }
+
+    pub fn emit_status(&self, state: &str, text: Option<&str>) {
+        let _ = self.app.emit("kartam://status", json!({ "state": state, "text": text }));
+    }
+
+    fn say(&self, text: &str, clip: Option<&str>) {
+        self.state().last_said = Some(text.to_string());
+        let _ = self.app.emit("kartam://say", json!({ "text": text, "clip": clip }));
+    }
+
+    fn finish(&self, ok: bool, text: &str) {
+        self.say(text, None);
+        self.emit_status(if ok { "done" } else { "error" }, Some(text));
+    }
+
+    // ── Events from the server connection ──────────────────────────────────────────────
+
+    pub fn set_online(&self, online: bool) {
+        self.online.store(online, SeqCst);
+        if !online {
+            let mut st = self.state();
+            st.server_busy = false;
+            st.ask_kind = None;
+            st.gate.closed();
+        }
+    }
+
+    /// The server asked the user something.
+    pub fn on_server_ask(&self, kind: &str) {
+        let mut st = self.state();
+        st.ask_kind = Some(kind.to_string());
+        st.server_busy = true;
+        if kind == "confirm" {
+            st.gate.asked();
+        }
+    }
+
+    /// The server sent an action to run.
+    pub fn on_server_action(&self) {
+        let mut st = self.state();
+        st.server_busy = true;
+        st.ask_kind = None;
+    }
+
+    /// The server finished, failed, or went idle: no question is open any more.
+    pub fn on_server_settled(&self) {
+        let mut st = self.state();
+        st.server_busy = false;
+        st.ask_kind = None;
+        st.gate.closed();
+    }
+
+    /// Run one action after the laptop's own safety checks. Blocking.
+    pub fn run_action(&self, action: &Action) -> Outcome {
+        let verdict = self.state().gate.enforce(action);
+        if let Err(msg) = verdict {
+            log::warn!("laptop safety refused {:?}: {msg}", action.tool);
+            return Outcome::fail(msg);
+        }
+        tools::execute(action)
+    }
+
+    /// Tell the server how one of its actions went.
+    pub fn report(&self, action_id: String, out: Outcome) {
+        self.send(ClientMsg::Observation {
+            action_id,
+            ok: out.ok,
+            error: out.error,
+            screen: out.screen,
+            data: out.data,
+        });
+    }
+
+    // ── Commands from the user ─────────────────────────────────────────────────────────
+
+    pub fn on_user_text(self: &Arc<Self>, text: &str, source: Source) {
+        let text = text.trim();
+        if text.is_empty() {
+            return;
+        }
+        // While the server waits for an answer, what the user says IS the answer (except
+        // "stop"). Record a yes for the confirmation gate before the server acts on it.
+        let m = matcher::match_command(text);
+        let is_stop = m.as_ref().is_some_and(|m| m.intent == "stop");
+        {
+            let mut st = self.state();
+            let answering = st.ask_kind.take().filter(|_| !is_stop);
+            if let Some(kind) = answering {
+                if kind == "confirm" {
+                    st.gate.answered(text);
+                } else {
+                    st.gate.closed();
+                }
+                drop(st);
+                if source == Source::Typed {
+                    self.send(ClientMsg::Transcript { text: text.to_string() });
+                }
+                return;
+            }
+        }
+
+        match m.as_ref().map(|m| m.intent.as_str()) {
+            Some("stop") => return self.stop(),
+            Some("repeat") => {
+                let last = self.state().last_said.clone();
+                if let Some(last) = last {
+                    self.say(&last, None);
+                }
+                return;
+            }
+            Some("slower") => {
+                let last = self.state().last_said.clone().unwrap_or_default();
+                self.say(&last, Some("rate_slower"));
+                return;
+            }
+            _ => {}
+        }
+
+        let plan = m.as_ref().and_then(|m| plans::build(m, &self.lang));
+        if let Some(plan) = plan {
+            let verdicts: Vec<Verdict> = plan.actions.iter().map(safety::check).collect();
+            if let Some(Verdict::Block(msg)) = verdicts.iter().find(|v| matches!(v, Verdict::Block(_))) {
+                return self.finish(false, msg);
+            }
+            // Irreversible steps go to the server, which asks the user first.
+            if verdicts.iter().all(|v| *v == Verdict::Allow) {
+                return self.run_local(plan, m.expect("plan implies a match"));
+            }
+        }
+        self.to_server(text);
+    }
+
+    fn to_server(&self, text: &str) {
+        if !self.online.load(SeqCst) {
+            return self.finish(false, &phrase("offline", &self.lang, &[]));
+        }
+        self.generation.fetch_add(1, SeqCst); // a new command replaces a local one
+        self.state().server_busy = true;
+        self.emit_status("thinking", None);
+        self.send(ClientMsg::Transcript { text: text.to_string() });
+    }
+
+    /// "Stop": ends whatever is running, here and on the server.
+    pub fn stop(&self) {
+        self.generation.fetch_add(1, SeqCst);
+        let was_local = self.running.swap(0, SeqCst) != 0;
+        if self.online.load(SeqCst) {
+            self.send(ClientMsg::Cancel);
+        }
+        if was_local {
+            self.say(&phrase("stopped", &self.lang, &[]), None);
+        }
+        self.emit_status("idle", None);
+    }
+
+    fn run_local(self: &Arc<Self>, plan: Plan, m: Match) {
+        if std::mem::take(&mut self.state().server_busy) {
+            self.send(ClientMsg::Cancel); // the new command replaces the server's task
+        }
+        let gen = self.generation.fetch_add(1, SeqCst) + 1;
+        self.running.store(gen, SeqCst);
+        let rt = Arc::clone(self);
+        std::thread::spawn(move || {
+            let t0 = Instant::now();
+            let result = rt.execute_plan(gen, &plan);
+            log::info!(
+                "local intent={} rule={} route={} ok={:?} ms={}",
+                m.intent,
+                m.rule,
+                plan.route,
+                result.as_ref().map(|r| r.0),
+                t0.elapsed().as_millis()
+            );
+            // Report only if nothing replaced or stopped this command meanwhile.
+            if rt.running.compare_exchange(gen, 0, SeqCst, SeqCst).is_ok() {
+                if let Some((ok, text)) = result {
+                    rt.finish(ok, &text);
+                }
+            }
+        });
+    }
+
+    /// Runs the plan's actions in order. None if it was replaced or stopped part way.
+    fn execute_plan(&self, gen: u64, plan: &Plan) -> Option<(bool, String)> {
+        for action in &plan.actions {
+            if self.generation.load(SeqCst) != gen {
+                return None;
+            }
+            self.emit_status("acting", action.say.as_deref());
+            let out = self.run_action(action);
+            if !out.ok {
+                let failed = phrase("failed", &self.lang, &[]);
+                return Some((false, out.error.filter(|e| !e.is_empty()).unwrap_or(failed)));
+            }
+            if action.tool == Tool::ReadScreen {
+                let text = out.data.as_ref().and_then(|d| d.get("text")).and_then(|t| t.as_str());
+                if let Some(text) = text {
+                    self.say(text, None);
+                }
+            }
+        }
+        let said = plan.actions.iter().rev().find_map(|a| a.say.clone());
+        Some((true, said.unwrap_or_else(|| phrase("done", &self.lang, &[]))))
+    }
+}

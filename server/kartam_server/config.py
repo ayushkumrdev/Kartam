@@ -10,10 +10,14 @@ class Settings(BaseSettings):
 
     host: str = "0.0.0.0"
     port: int = 8765
-    auth_token: str | None = None  # required in production; clients send it as ?token=
+    # Per-device auth (see devices.py). Unset = no auth: for local development only.
+    devices_file: str | None = None  # e.g. devices.json; manage with python -m ...devices
+    token_secret: str | None = None  # signs session tokens; random per start if unset
+    token_ttl_s: int = 900  # session tokens are only needed to open the WebSocket
 
     planner_url: str | None = None  # Mancha: https://llm-dev-mancha.bharatgen.dev
     planner_model: str = "bharatgen-param"
+    planner_thinking: bool = False  # Param's reasoning mode: far too slow for live commands
     planner_api_key: str = "EMPTY"  # set via KARTAM_PLANNER_API_KEY; never commit it
     asr_url: str | None = None  # Mancha, same base URL
     asr_model: str = "shrutam-2.5"

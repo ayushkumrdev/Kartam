@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field, TypeAdapter
 
 PROTOCOL_VERSION = 1
 
+LOCAL_ROUTING = "local_routing"
+
 
 # ── Tools: the only actions the desktop will ever perform ──────────────────────────────────
 
@@ -64,6 +66,10 @@ class Hello(BaseModel):
     client_version: str
     os: str = "windows"
     reply_language: str = "hi"  # language Kartam speaks back in
+    # "local_routing": the desktop runs the matcher and saved plans itself. After speech
+    # recognition the server only sends `heard` (final); the desktop either acts on it or
+    # sends the text back as a `transcript` for the planner.
+    capabilities: list[str] = Field(default_factory=list)
 
 
 class AudioStart(BaseModel):

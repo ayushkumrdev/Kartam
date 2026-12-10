@@ -1,60 +1,17 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from kartam_server.matcher import match, normalize
 from kartam_server.plans import build
 from kartam_server.protocol import Tool
 
-CASES = [
-    # English
-    ("Pause", "media_play_pause", {}),
-    ("play", "media_play_pause", {}),
-    ("pause the video", "media_play_pause", {}),
-    ("next song", "media_next", {}),
-    ("volume up by 20", "volume_up", {"n": "20"}),
-    ("volume down", "volume_down", {}),
-    ("mute", "mute", {}),
-    ("open WhatsApp", "open_app", {"app": "whatsapp"}),
-    ("open a new tab", "new_tab", {}),
-    ("close this tab", "close_tab", {}),
-    ("close this", "close_window", {}),
-    ("go back", "go_back", {}),
-    ("go to Chrome", "focus_app", {"app": "chrome"}),
-    ("scroll down", "scroll", {"dir": "down"}),
-    ("play Kesariya on YouTube", "play_youtube", {"q": "kesariya"}),
-    ("play kesariya", "play_youtube", {"q": "kesariya"}),
-    ("search train times to Pune", "search", {"q": "train times to pune"}),
-    ("read this page", "read_screen", {}),
-    ("what's on the screen?", "read_screen", {}),
-    ("click Submit", "click", {"target": "submit"}),
-    ("type hello world", "type_text", {"t": "hello world"}),
-    ("stop", "stop", {}),
-    ("Hey Kartam, please open Notepad", "open_app", {"app": "notepad"}),
-    # Hinglish (Roman)
-    ("ruko", "stop", {}),
-    ("gaana roko", "media_play_pause", {}),
-    ("agla gaana", "media_next", {}),
-    ("awaaz badhao", "volume_up", {}),
-    ("volume bees kam karo", "volume_down", {"n": "bees"}),
-    ("whatsapp kholo", "open_app", {"app": "whatsapp"}),
-    ("google chrome kholo", "open_app", {"app": "google chrome"}),
-    ("youtube pe kesariya chalao", "play_youtube", {"q": "kesariya"}),
-    ("kesariya youtube par lagao", "play_youtube", {"q": "kesariya"}),
-    ("pune ki train dhundo", "search", {"q": "pune ki train"}),
-    ("chrome pe jao", "focus_app", {"app": "chrome"}),
-    ("peeche jao", "go_back", {}),
-    ("naya tab kholo", "new_tab", {}),
-    ("submit pe click karo", "click", {"target": "submit"}),
-    ("isko band karo", "close_window", {}),
-    ("niche scroll karo", "scroll", {"dir": "niche"}),
-    # Hindi (Devanagari)
-    ("रुको", "stop", {}),
-    ("व्हाट्सएप खोलो।", "open_app", {"app": "व्हाट्सएप"}),
-    ("यूट्यूब पर केसरिया चलाओ", "play_youtube", {"q": "केसरिया"}),
-    ("आवाज़ बढ़ाओ", "volume_up", {}),
-    ("अगला गाना", "media_next", {}),
-    ("स्क्रीन पर क्या है", "read_screen", {}),
-    ("पीछे जाओ", "go_back", {}),
-]
+# Shared with the desktop app's Rust tests: the laptop must understand exactly the same.
+CASES = [(c["text"], c["intent"], c["slots"]) for c in
+         json.loads((Path(__file__).parent / "matcher_cases.json").read_text("utf-8"))["cases"]]
 
 
 @pytest.mark.parametrize(("text", "intent", "slots"), CASES)
@@ -97,3 +54,19 @@ def test_volume_steps():
 def test_whatsapp_devanagari_resolves():
     plan = build(match("व्हाट्सएप खोलो"))
     assert plan.actions[0].args["name"] == "whatsapp:"
+
+
+def test_number_words_and_digits():
+    from kartam_server.lexicon import parse_number
+
+    assert parse_number("२०", 0) == 20
+    assert parse_number("20%", 0) == 20
+    assert parse_number("bees", 0) == 20
+    assert parse_number("lots", 7) == 7
+
+
+def test_desktop_grammar_files_are_current():
+    """rules.json and plan_cases.json are generated; regenerate after changing the matcher."""
+    script = Path(__file__).parent.parent / "scripts" / "export_grammar.py"
+    r = subprocess.run([sys.executable, str(script), "--check"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

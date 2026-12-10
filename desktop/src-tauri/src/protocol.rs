@@ -5,6 +5,9 @@ use serde_json::{Map, Value};
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
+/// Capability: this desktop runs the matcher and saved plans itself (see `local`).
+pub const LOCAL_ROUTING: &str = "local_routing";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tool {
@@ -38,6 +41,7 @@ pub struct Action {
     pub tool: Tool,
     #[serde(default)]
     pub args: Map<String, Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub say: Option<String>,
     #[serde(default)]
     pub needs_confirmation: bool,
@@ -72,7 +76,13 @@ pub struct ScreenSummary {
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMsg {
-    Hello { protocol: u32, client_version: String, os: String, reply_language: String },
+    Hello {
+        protocol: u32,
+        client_version: String,
+        os: String,
+        reply_language: String,
+        capabilities: Vec<String>,
+    },
     AudioStart { codec: String, sample_rate: u32 },
     AudioEnd,
     Transcript { text: String },
@@ -131,6 +141,20 @@ mod tests {
             ServerMsg::Action { action, .. } => assert_eq!(action.tool, Tool::PressKeys),
             _ => panic!("wrong variant"),
         }
+    }
+
+    #[test]
+    fn hello_announces_local_routing() {
+        let m = ClientMsg::Hello {
+            protocol: PROTOCOL_VERSION,
+            client_version: "0.1.0".into(),
+            os: "windows".into(),
+            reply_language: "hi".into(),
+            capabilities: vec![LOCAL_ROUTING.into()],
+        };
+        let v = serde_json::to_value(&m).unwrap();
+        assert_eq!(v["type"], "hello");
+        assert_eq!(v["capabilities"][0], "local_routing");
     }
 
     #[test]

@@ -20,6 +20,9 @@ pub fn execute(action: &Action) -> Outcome {
             Tool::FocusApp => win::focus_app(action.str_arg("name").unwrap_or_default()),
             Tool::OpenUrl => win::open_url(action.str_arg("url").unwrap_or_default()),
             Tool::PressKeys => keys::press(action),
+            Tool::TypeText if uia::focused_is_secret() => {
+                Outcome::fail("Passwords and codes are for you to type. I'll wait.")
+            }
             Tool::TypeText => keys::type_text(action.str_arg("text").unwrap_or_default()),
             Tool::Scroll => win::scroll(
                 action.str_arg("direction").unwrap_or("down"),

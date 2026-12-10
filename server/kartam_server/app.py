@@ -5,17 +5,28 @@ Run:  uv run uvicorn kartam_server.app:app --host 0.0.0.0 --port 8765
 
 from __future__ import annotations
 
+import secrets
+import sys
+from pathlib import Path
+
 import orjson
 import structlog
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, status
+from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel, ValidationError
 
 from . import __version__
 from .asr import NoAsr, OpenAICompatibleAsr
 from .config import settings
+from .devices import DeviceRegistry, TokenSigner, bearer
 from .planner import NullPlanner, OpenAIPlanner
 from .protocol import client_message
 from .session import Session
+
+# Logs carry Hindi command text. On a Windows console (cp1252) printing it raised
+# UnicodeEncodeError and killed the command, so always write logs as UTF-8.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 log = structlog.get_logger()
 app = FastAPI(title="Kartam gateway", version=__version__)
@@ -24,22 +35,54 @@ asr = (OpenAICompatibleAsr(settings.asr_url, settings.asr_model, settings.asr_ap
                            language=settings.asr_language or None)
        if settings.asr_url else NoAsr())
 planner = (OpenAIPlanner(settings.planner_url, settings.planner_model,
-                         settings.planner_api_key) if settings.planner_url
-           else NullPlanner())
+                         settings.planner_api_key, thinking=settings.planner_thinking)
+           if settings.planner_url else NullPlanner())
+
+devices = DeviceRegistry(Path(settings.devices_file)) if settings.devices_file else None
+signer = TokenSigner(
+    settings.token_secret.encode() if settings.token_secret else secrets.token_bytes(32),
+    settings.token_ttl_s,
+)
+if devices is None:
+    log.warning("auth_disabled", hint="set KARTAM_DEVICES_FILE outside local development")
+
+
+class TokenReply(BaseModel):
+    token: str
+    expires_in: int
+
+
+@app.post("/v1/token")
+async def issue_token(authorization: str | None = Header(None),
+                      x_kartam_device: str | None = Header(None)) -> TokenReply:
+    """Trade a device key for a short-lived session token."""
+    if devices is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "auth is not enabled on this server")
+    key = bearer(authorization)
+    if not (x_kartam_device and key and devices.verify(x_kartam_device, key)):
+        log.warning("token_denied", device=x_kartam_device)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "unknown or revoked device")
+    token, ttl = signer.issue(x_kartam_device)
+    return TokenReply(token=token, expires_in=ttl)
 
 
 @app.get("/healthz")
 async def healthz() -> dict:
     return {"ok": True, "version": __version__, "asr": type(asr).__name__,
-            "planner": type(planner).__name__}
+            "planner": type(planner).__name__, "auth": devices is not None}
 
 
 @app.websocket("/v1/session")
-async def session_ws(ws: WebSocket, token: str | None = None) -> None:
-    if settings.auth_token and token != settings.auth_token:
-        await ws.close(code=status.WS_1008_POLICY_VIOLATION)
-        return
+async def session_ws(ws: WebSocket) -> None:
+    device = None
+    if devices is not None:
+        tok = signer.verify(bearer(ws.headers.get("authorization")) or "")
+        if tok is None:
+            await ws.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+        device = tok.device
     await ws.accept()
+    log.info("session_open", device=device)
 
     async def send(msg: BaseModel) -> None:
         await ws.send_text(msg.model_dump_json(exclude_none=True))

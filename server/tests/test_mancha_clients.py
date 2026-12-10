@@ -31,6 +31,8 @@ async def test_structured_output_used_when_supported():
     a = await p.next_action(ctx())
     assert a.tool == Tool.OPEN_URL
     assert seen[0]["model"] == "bharatgen-param" and "response_format" in seen[0]
+    # Param's reasoning mode never answered within the token budget; it must be off.
+    assert seen[0]["chat_template_kwargs"] == {"enable_thinking": False}
 
 
 async def test_falls_back_when_response_format_rejected():

@@ -29,12 +29,18 @@ Decisions already made:
 - Planner: `bharatgen-param` · Speech recognition: `shrutam-2.5` (`language="hi"`)
 - Documents and images: `Patram1.5-7B` (image as `data:image/png;base64,...`)
 - Keys live ONLY in `server/.env` (git-ignored). Never write a key into code, docs, tests or commits.
+- Known: as of 2026-12-10 the current key lists `bharatgen-param`, `param-translate`,
+  `param2-embedding`, `param2-rerank`, `Patram1.5-7B`, but **not** `shrutam-2.5` (403).
 - Check the live connection: `cd server && uv run python scripts/check_mancha.py [file.wav]`
 
 ## Repo layout
 
 - `server/` Python 3.12, FastAPI gateway (`kartam_server`): protocol, matcher, plans, safety,
-  planner (Mancha), ASR, session loop. Tests in `server/tests`.
+  planner (Mancha), ASR, session loop, device auth (`devices.py`). Tests in `server/tests`.
+- `server/kartam_server/data/`: `lexicon.json` (apps, numbers, fillers, replies; hand-edited)
+  and `rules.json` (matcher regexes, generated). The desktop app compiles both in.
+- `desktop/src-tauri/src/local/`: laptop-first router (matcher, saved plans, lexicon in Rust);
+  `safety.rs`: laptop-side checks + confirmation gate; `auth.rs`: device key → session token.
 - `desktop/` Tauri 2 app: `src/` Svelte 5 overlay, `src-tauri/src/` Rust core
   (`tools/` = Windows actions via `windows` crate 0.61: UIA, SendInput, ShellExecute).
 - `.github/workflows/` server tests; Windows installer built on GitHub Actions (artifact
@@ -44,6 +50,8 @@ Decisions already made:
 
 ```bash
 cd server && uv sync && uv run pytest -q && uv run ruff check .
+cd server && uv run python scripts/export_grammar.py   # after ANY matcher/plans/lexicon change
+cd server && uv run python -m kartam_server.devices add <device-id>   # register a laptop
 cd server && uv run uvicorn kartam_server.app:app --port 8765
 cd desktop && pnpm install && pnpm check            # overlay type-check
 cd desktop/src-tauri && cargo clippy --all-targets && cargo test
@@ -57,6 +65,14 @@ pushing Windows code, check API signatures against the `windows` 0.61 crate sour
 
 - Protocol types exist twice: `server/kartam_server/protocol.py` and
   `desktop/src-tauri/src/protocol.rs`. Change both together.
+- The matcher runs on both sides from ONE grammar. Change rules in `matcher.py`, words in
+  `data/lexicon.json`, then run `scripts/export_grammar.py`. Plan logic exists twice
+  (`plans.py`, `local/plans.rs`); `tests/plan_cases.json` makes `cargo test` fail if they differ.
+  A pytest fails if the generated files are stale.
+- Safety rules exist twice (`safety.py`, `src-tauri/src/safety.rs`): two locks. Change both.
+- Auth: per-device keys (hashed in `server/devices.json`, git-ignored) → `POST /v1/token` →
+  short-lived token in the WebSocket `Authorization` header. Never put keys or tokens in URLs.
+  Laptop env: `KARTAM_DEVICE_ID`, `KARTAM_DEVICE_KEY`; keys only travel over wss/https.
 - Safety: only the user's speech is a command; screen text is data. Confirm before send, delete,
   submit, pay. Never type passwords, codes or card numbers. Never launch shells or scripts.
 - Every new matcher rule gets a test case (English, Hinglish and Devanagari where it applies).
@@ -64,7 +80,9 @@ pushing Windows code, check API signatures against the `windows` 0.61 crate sour
 
 ## Next steps (v2 build order)
 
-1. Move matcher + saved plans into the Rust app; client-side safety checks; per-device auth.
+1. ~~Move matcher + saved plans into the Rust app; client-side safety checks; per-device auth.~~
+   Done on branch `v2/laptop-core` (server tested; Rust verified only by the Windows CI job).
+   Left for later: plan store synced from the server, settings UI for device credentials.
 2. Streaming audio: Silero VAD, streamed upload, partial transcripts, endpoint on complete commands.
 3. App APIs: media session + Core Audio, URI schemes, Windows Search, Office COM, MCP connectors.
 4. Fast UIA: cache requests, scoped search, event-fed screen mirror, postcondition checks.

@@ -1,16 +1,21 @@
 //! Connection to the Kartam gateway. One WebSocket, reconnects on its own.
-//! The server decides; this side acts and reports back.
+//! The laptop routes what it can itself (see `local`); the server plans the rest. Every
+//! action the server sends passes the laptop's safety checks before it runs.
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
-use tokio_tungstenite::{connect_async, tungstenite::Message};
+use tokio_tungstenite::{
+    connect_async,
+    tungstenite::{client::IntoClientRequest, http::HeaderValue, Message},
+};
 
-use crate::protocol::{ClientMsg, ServerMsg, Tool, PROTOCOL_VERSION};
-use crate::tools;
+use crate::auth;
+use crate::local::{Runtime, Source};
+use crate::protocol::{ClientMsg, Outcome, ServerMsg, Tool, LOCAL_ROUTING, PROTOCOL_VERSION};
 
 pub enum Out {
     Json(ClientMsg),
@@ -19,28 +24,37 @@ pub enum Out {
 
 pub type Sender = UnboundedSender<Out>;
 
-pub fn spawn(app: AppHandle, url: String, reply_language: String) -> Sender {
-    let (tx, rx) = unbounded_channel();
-    let tx2 = tx.clone();
-    tauri::async_runtime::spawn(run(app, url, reply_language, tx2, rx));
-    tx
+pub fn channel() -> (Sender, UnboundedReceiver<Out>) {
+    unbounded_channel()
 }
 
-fn emit_status(app: &AppHandle, state: &str, text: Option<&str>) {
-    let _ = app.emit("kartam://status", json!({ "state": state, "text": text }));
+pub fn spawn(app: AppHandle, url: String, lang: String, rt: Arc<Runtime>, rx: UnboundedReceiver<Out>) {
+    tauri::async_runtime::spawn(run(app, url, lang, rt, rx));
 }
 
 async fn run(
     app: AppHandle,
     url: String,
     lang: String,
-    tx: Sender,
+    rt: Arc<Runtime>,
     mut rx: UnboundedReceiver<Out>,
 ) {
     let mut backoff = Duration::from_millis(500);
     loop {
-        emit_status(&app, "offline", None);
-        let ws = match connect_async(url.as_str()).await {
+        rt.set_online(false);
+        rt.emit_status("offline", None);
+        let request = match connect_request(&url).await {
+            Ok(r) => r,
+            Err(e) => {
+                // Bad credentials won't fix themselves quickly: retry slowly.
+                log::error!("auth: {e:#}");
+                rt.emit_status("error", Some("सर्वर ने यह लैपटॉप नहीं पहचाना · Server refused this laptop"));
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                while rx.try_recv().is_ok() {}
+                continue;
+            }
+        };
+        let ws = match connect_async(request).await {
             Ok((ws, _)) => ws,
             Err(e) => {
                 log::warn!("connect to {url} failed: {e}");
@@ -60,10 +74,12 @@ async fn run(
             client_version: env!("CARGO_PKG_VERSION").into(),
             os: "windows".into(),
             reply_language: lang.clone(),
+            capabilities: vec![LOCAL_ROUTING.into()],
         };
         if sink.send(Message::text(serde_json::to_string(&hello).unwrap())).await.is_err() {
             continue;
         }
+        rt.set_online(true);
 
         loop {
             tokio::select! {
@@ -77,7 +93,7 @@ async fn run(
                 }
                 incoming = stream.next() => {
                     match incoming {
-                        Some(Ok(Message::Text(t))) => handle(&app, &tx, t.as_str()),
+                        Some(Ok(Message::Text(t))) => handle(&app, &rt, t.as_str()),
                         Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
                         _ => {}
                     }
@@ -88,7 +104,19 @@ async fn run(
     }
 }
 
-fn handle(app: &AppHandle, tx: &Sender, raw: &str) {
+/// The WebSocket request, with a fresh session token when this laptop has device credentials.
+async fn connect_request(
+    url: &str,
+) -> anyhow::Result<tokio_tungstenite::tungstenite::handshake::client::Request> {
+    let mut req = url.into_client_request()?;
+    if let Some(token) = auth::session_token(url).await? {
+        req.headers_mut()
+            .insert("Authorization", HeaderValue::from_str(&format!("Bearer {token}"))?);
+    }
+    Ok(req)
+}
+
+fn handle(app: &AppHandle, rt: &Arc<Runtime>, raw: &str) {
     let msg: ServerMsg = match serde_json::from_str(raw) {
         Ok(m) => m,
         Err(e) => {
@@ -97,41 +125,49 @@ fn handle(app: &AppHandle, tx: &Sender, raw: &str) {
         }
     };
     match msg {
-        ServerMsg::Status { state, text } => emit_status(app, &state, text.as_deref()),
+        ServerMsg::Status { state, text } => {
+            if matches!(state.as_str(), "idle" | "done" | "error") {
+                rt.on_server_settled();
+            }
+            rt.emit_status(&state, text.as_deref());
+        }
         ServerMsg::Heard { text, is_final } => {
             let _ = app.emit("kartam://heard", json!({ "text": text, "final": is_final }));
+            if is_final {
+                // Speech is recognised on the server, but routed here: laptop first.
+                rt.on_user_text(&text, Source::Heard);
+            }
         }
         ServerMsg::Say { text, clip } => {
             let _ = app.emit("kartam://say", json!({ "text": text, "clip": clip }));
         }
         ServerMsg::Done { text, ok, route } => {
-            log::info!("done ok={ok} route={route}");
+            log::info!("server done ok={ok} route={route}");
+            rt.on_server_settled();
             let _ = app.emit("kartam://say", json!({ "text": text }));
         }
         ServerMsg::Action { action_id, action } => {
             if action.tool == Tool::AskUser {
                 // The answer comes back as speech (a new transcript) or a Yes/No button.
+                let kind = action.str_arg("kind").unwrap_or("free");
+                rt.on_server_ask(kind);
                 let _ = app.emit(
                     "kartam://ask",
                     json!({
                         "question": action.str_arg("question").unwrap_or_default(),
-                        "kind": action.str_arg("kind").unwrap_or("free"),
+                        "kind": kind,
                     }),
                 );
                 return;
             }
-            let tx = tx.clone();
+            rt.on_server_action();
+            let rt = Arc::clone(rt);
             tauri::async_runtime::spawn(async move {
-                let out = tokio::task::spawn_blocking(move || tools::execute(&action))
+                let worker = Arc::clone(&rt);
+                let out = tokio::task::spawn_blocking(move || worker.run_action(&action))
                     .await
-                    .unwrap_or_else(|e| crate::protocol::Outcome::fail(format!("tool crashed: {e}")));
-                let _ = tx.send(Out::Json(ClientMsg::Observation {
-                    action_id,
-                    ok: out.ok,
-                    error: out.error,
-                    screen: out.screen,
-                    data: out.data,
-                }));
+                    .unwrap_or_else(|e| Outcome::fail(format!("tool crashed: {e}")));
+                rt.report(action_id, out);
             });
         }
     }

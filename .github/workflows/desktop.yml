@@ -5,9 +5,11 @@ name: desktop
 
 on:
   push:
-    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+    # The laptop compiles in the server's grammar and test cases (see src/local).
+    paths: ["desktop/**", ".github/workflows/desktop.yml", "server/kartam_server/data/**",
+            "server/tests/*.json"]
   pull_request:
-    paths: ["desktop/**"]
+    paths: ["desktop/**", "server/kartam_server/data/**", "server/tests/*.json"]
   workflow_dispatch:
 
 jobs:

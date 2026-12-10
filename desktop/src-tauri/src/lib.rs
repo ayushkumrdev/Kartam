@@ -4,17 +4,21 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod audio;
+mod auth;
 mod client;
+mod local;
 mod overlay;
 mod protocol;
+mod safety;
 mod tools;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use client::Out;
+use local::{Runtime, Source};
 use protocol::ClientMsg;
 
 /// Default gateway for development. Set KARTAM_SERVER to point at the GPU cluster.
@@ -22,6 +26,7 @@ const DEFAULT_SERVER: &str = "ws://127.0.0.1:8765/v1/session";
 
 struct Core {
     tx: client::Sender,
+    rt: Arc<Runtime>,
     recording: Mutex<Option<audio::Recording>>,
 }
 
@@ -64,14 +69,15 @@ impl Core {
     }
 }
 
+/// A typed command, or a Yes/No button answer. Tried on the laptop first.
 #[tauri::command]
 fn send_text(text: String, core: State<'_, Core>) {
-    let _ = core.tx.send(Out::Json(ClientMsg::Transcript { text }));
+    core.rt.on_user_text(&text, Source::Typed);
 }
 
 #[tauri::command]
 fn cancel(core: State<'_, Core>) {
-    let _ = core.tx.send(Out::Json(ClientMsg::Cancel));
+    core.rt.stop();
 }
 
 #[tauri::command]
@@ -110,8 +116,12 @@ pub fn run() {
         .setup(move |app| {
             let url = std::env::var("KARTAM_SERVER").unwrap_or_else(|_| DEFAULT_SERVER.into());
             let lang = std::env::var("KARTAM_LANGUAGE").unwrap_or_else(|_| "hi".into());
-            let tx = client::spawn(app.handle().clone(), url, lang);
-            app.manage(Core { tx, recording: Mutex::new(None) });
+            // Compile the matcher's rules now, so the first command is instant.
+            std::thread::spawn(local::matcher::warm_up);
+            let (tx, rx) = client::channel();
+            let rt = Runtime::new(app.handle().clone(), tx.clone(), lang.clone());
+            client::spawn(app.handle().clone(), url, lang, Arc::clone(&rt), rx);
+            app.manage(Core { tx, rt, recording: Mutex::new(None) });
 
             let win = app.get_webview_window("overlay").expect("overlay window");
             overlay::set_activatable(&win, false);

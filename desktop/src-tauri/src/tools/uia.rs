@@ -63,6 +63,20 @@ fn automation() -> windows::core::Result<IUIAutomation> {
     }
 }
 
+/// True when the keyboard focus is in a password field, or one whose name says it wants a
+/// code (OTP, PIN, CVV). Kartam never types into those.
+pub fn focused_is_secret() -> bool {
+    let Ok(uia) = automation() else { return false };
+    unsafe {
+        let Ok(el) = uia.GetFocusedElement() else { return false };
+        if el.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(false) {
+            return true;
+        }
+        let name = el.CurrentName().map(|b| b.to_string()).unwrap_or_default();
+        crate::safety::looks_secret(&name)
+    }
+}
+
 fn control_type(role: &str) -> Option<UIA_CONTROLTYPE_ID> {
     Some(match role.to_ascii_lowercase().as_str() {
         "button" => UIA_ButtonControlTypeId,
