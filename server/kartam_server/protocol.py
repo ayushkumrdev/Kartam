@@ -117,6 +117,7 @@ class UserReply(BaseModel):
 
 class Cancel(BaseModel):
     type: Literal["cancel"] = "cancel"
+    quiet: bool = False  # the kill switch: stop without saying anything
 
 
 ClientMessage = Annotated[

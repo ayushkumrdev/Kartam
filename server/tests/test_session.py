@@ -301,3 +301,19 @@ async def test_a_stuck_router_falls_back_to_the_planner():
     d.session = Session(d.send, NoAsr(), planner, router=SlowRouter(), route_timeout=0.05)
     await run(d, "anything")
     assert d.done[-1].text == "answer to anything"
+
+
+async def test_kill_switch_stops_silently_but_spoken_stop_confirms():
+    from kartam_server.protocol import Cancel, Say, State, Status
+
+    for quiet, expect_words in ((True, False), (False, True)):
+        sent = []
+
+        async def send(msg, sent=sent):
+            sent.append(msg)
+
+        s = Session(send, NoAsr(), NullPlanner(), action_timeout=5, confirm_timeout=5)
+        s.task = asyncio.create_task(asyncio.sleep(10))  # something running
+        await s.on_message(Cancel(quiet=quiet))
+        assert any(isinstance(m, Say) for m in sent) is expect_words
+        assert isinstance(sent[-1], Status) and sent[-1].state == State.IDLE

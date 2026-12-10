@@ -251,7 +251,7 @@ impl Runtime {
         self.generation.fetch_add(1, SeqCst);
         self.running.store(0, SeqCst);
         if self.online.load(SeqCst) {
-            self.send(ClientMsg::Cancel);
+            self.send(ClientMsg::Cancel { quiet: true });
         }
         {
             let mut st = self.state();
@@ -270,7 +270,7 @@ impl Runtime {
         self.generation.fetch_add(1, SeqCst);
         let was_local = self.running.swap(0, SeqCst) != 0;
         if self.online.load(SeqCst) {
-            self.send(ClientMsg::Cancel);
+            self.send(ClientMsg::Cancel { quiet: false });
         }
         if was_local {
             self.say(&phrase("stopped", &self.lang, &[]), None);
@@ -280,7 +280,7 @@ impl Runtime {
 
     fn run_local(self: &Arc<Self>, plan: Plan, m: Match) {
         if std::mem::take(&mut self.state().server_busy) {
-            self.send(ClientMsg::Cancel); // the new command replaces the server's task
+            self.send(ClientMsg::Cancel { quiet: false }); // the new command replaces the server's task
         }
         let gen = self.generation.fetch_add(1, SeqCst) + 1;
         self.running.store(gen, SeqCst);

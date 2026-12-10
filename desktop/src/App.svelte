@@ -2,50 +2,51 @@
   import { listen } from "@tauri-apps/api/event";
   import { invoke } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
+  import { fly } from "svelte/transition";
+  import { cubicOut } from "svelte/easing";
   import type { AskEvent, HeardEvent, SayEvent, State, StatusEvent } from "./lib/types";
   import { speak, stopSpeaking, slower } from "./lib/speech";
   import { earcon } from "./lib/earcons";
+  import Mark from "./lib/Mark.svelte";
 
   let phase = $state<State>("offline");
   let heard = $state(""); // what the user said
-  let reply = $state(""); // what Kartam said or is doing
+  let reply = $state(""); // what Kartam said
+  let doing = $state(""); // what Kartam is doing right now ("Opening Chrome")
   let ask = $state<AskEvent | null>(null);
   let speaking = $state(false);
   let followUp = $state(false); // listening again after an answer, without a key press
   let typing = $state(false);
   let typed = $state("");
   let input: HTMLInputElement | undefined = $state();
+  let dock: HTMLElement | undefined = $state();
   let fadeTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const open = $derived(
-    typing || !!ask || speaking || !!reply || !!heard ||
-      !["idle", "offline"].includes(phase),
+  const listening = $derived(phase === "listening");
+  const working = $derived(phase === "thinking" || phase === "acting");
+  const busy = $derived(speaking || listening || working || phase === "waiting_for_user");
+  const card = $derived(!typing && (!!ask || !!reply || (!!heard && !listening)));
+  const mode = $derived(
+    phase === "offline" ? "offline"
+    : listening ? "listening"
+    : speaking ? "speaking"
+    : working ? "thinking"
+    : "idle",
   );
-
-  const status: Record<State, string> = {
-    offline: "Connecting…",
-    idle: "Ready",
-    listening: "Listening",
-    thinking: "Thinking",
-    acting: "Working",
-    waiting_for_user: "Your turn",
-    done: "Done",
-    error: "Problem",
-  };
-
-  const placeholder: Partial<Record<State, string>> = {
-    listening: "Go ahead, I'm listening…",
-    thinking: "One moment…",
-    acting: "On it…",
-  };
+  const label = $derived(
+    phase === "offline" ? "Kartam is connecting"
+    : listening ? (followUp ? "Listening for your reply" : "Listening")
+    : working ? (doing || "Thinking")
+    : speaking ? "Speaking"
+    : "Kartam is ready. Press Control Shift Space to talk",
+  );
 
   function clearSoon(ms = 6000) {
     clearTimeout(fadeTimer);
     fadeTimer = setTimeout(() => {
-      if (!speaking && ["done", "error", "idle"].includes(phase) && !ask) {
-        phase = phase === "offline" ? phase : "idle";
-        reply = "";
-        heard = "";
+      if (!speaking && !ask && ["done", "error", "idle"].includes(phase)) {
+        phase = "idle";
+        reply = heard = doing = "";
       }
     }, ms);
   }
@@ -68,15 +69,7 @@
     );
   }
 
-  let dock: HTMLElement | undefined = $state();
-
-  // Busy: something can be stopped.
-  const busy = $derived(
-    speaking || ["listening", "thinking", "acting", "waiting_for_user"].includes(phase),
-  );
-
-  // Tell the app where the dock is: clicks over it reach the overlay (Stop, Yes/No), clicks
-  // anywhere else go straight to the apps underneath.
+  // Clicks over the dock reach the overlay; everywhere else they go to the apps underneath.
   function reportRect() {
     if (!dock) return;
     const r = dock.getBoundingClientRect();
@@ -92,20 +85,24 @@
     return () => ro.disconnect();
   });
 
-  /** The kill switch, from the Stop button. Ctrl+Shift+X does the same from any app. */
-  async function stopAll() {
-    await invoke("cancel");
+  /** The kill switch. Ctrl+Shift+X does the same from any app. Silent on purpose. */
+  function stopAll(e?: Event) {
+    e?.stopPropagation();
+    invoke("cancel");
   }
 
   function onKilled() {
     stopSpeaking();
-    speaking = false;
-    followUp = false;
+    speaking = followUp = false;
     ask = null;
     phase = "idle";
-    reply = "Stopped";
-    earcon.error();
-    clearSoon(2000);
+    reply = heard = doing = "";
+  }
+
+  function pillClick() {
+    if (phase === "offline" || typing) return;
+    if (busy) return stopAll();
+    invoke("toggle_listen");
   }
 
   onMount(() => {
@@ -117,29 +114,39 @@
           clearTimeout(fadeTimer);
           stopSpeaking();
           speaking = false;
-          heard = "";
+          heard = doing = "";
           if (!ask) reply = "";
           earcon.listen();
         }
-        if (phase === "thinking" || phase === "acting") clearTimeout(fadeTimer);
-        if (phase === "acting" && payload.text) reply = payload.text;
+        if (phase === "thinking") {
+          clearTimeout(fadeTimer);
+          reply = "";
+        }
+        if (phase === "acting") {
+          clearTimeout(fadeTimer);
+          if (payload.text) doing = payload.text;
+        }
         if (phase === "done") {
           earcon.done();
           ask = null;
+          doing = "";
           if (!speaking) clearSoon();
         }
         if (phase === "error") {
           earcon.error();
           ask = null;
+          doing = "";
           if (payload.text) reply = payload.text;
           clearSoon();
         }
         if (phase === "idle") {
           ask = null;
-          // A follow-up window that heard nothing just closes quietly.
+          doing = "";
           if (followUp) {
-            followUp = false;
+            followUp = false; // a follow-up window that heard nothing closes quietly
             clearSoon(2500);
+          } else if (!speaking && !reply) {
+            heard = "";
           }
         }
       }),
@@ -164,7 +171,7 @@
         input?.focus();
       }),
     ];
-    // Catch up on anything that happened before the listeners were ready (e.g. connected).
+    // Catch up on anything that happened before the listeners were ready.
     Promise.all(offs).then(async () => {
       const s = await invoke<StatusEvent>("current_status");
       if (phase === "offline") phase = s.state;
@@ -195,79 +202,65 @@
 </script>
 
 <main class="stage">
-  <section
-    bind:this={dock}
-    class="dock"
-    class:open
-    data-state={phase}
-    class:speaking
-    role="status"
-    aria-live="polite"
-    aria-label="Kartam"
-  >
-    <div class="orb" aria-hidden="true">
-      {#if phase === "listening"}
-        <div class="wave"><i></i><i></i><i></i><i></i><i></i></div>
-      {:else if speaking}
-        <div class="wave talk"><i></i><i></i><i></i><i></i><i></i></div>
-      {:else}
-        <span class="core"></span>
-      {/if}
-      <span class="halo"></span>
-    </div>
+  <div class="dock" bind:this={dock}>
+    {#if card}
+      <section
+        class="card"
+        role="status"
+        aria-live="polite"
+        transition:fly={{ y: 10, duration: 220, easing: cubicOut }}
+      >
+        {#if heard}<p class="you">{heard}</p>{/if}
+        {#if reply}<p class="reply">{reply}</p>{/if}
+        {#if ask?.kind === "confirm"}
+          <div class="choices">
+            <button class="choice yes" onclick={() => answer(true)}>Yes</button>
+            <button class="choice" onclick={() => answer(false)}>No</button>
+          </div>
+        {/if}
+      </section>
+    {/if}
 
     {#if typing}
-      <form class="content" onsubmit={submitTyped}>
+      <form class="pill typing" onsubmit={submitTyped}>
+        <Mark size={18} />
         <input
           bind:this={input}
           bind:value={typed}
-          placeholder="Ask Kartam anything, or tell it what to do…"
+          placeholder="Ask or tell Kartam anything"
           aria-label="Type to Kartam"
           onkeydown={(e) => e.key === "Escape" && closeTyping()}
         />
-        <p class="hint"><kbd>Enter</kbd> send · <kbd>Esc</kbd> close</p>
       </form>
-    {:else if open}
-      <div class="content">
-        {#if heard}<p class="you"><span>You</span>{heard}</p>{/if}
-        <p class="reply" class:dim={!reply}>
-          {reply || placeholder[phase] || ""}
-        </p>
-        <div class="meta">
-          <span class="chip">{followUp && phase === "listening" ? "Listening for your reply" : status[phase]}</span>
-          {#if phase === "listening"}
-            <span class="hint">Just pause when you're done</span>
-          {:else if ask?.kind === "confirm"}
-            <span class="hint">Say yes or no</span>
-          {:else if busy}
-            <span class="hint"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>X</kbd> stops everything</span>
-          {/if}
-        </div>
-      </div>
     {:else}
-      <div class="idle">
-        <span class="name">Kartam</span>
-        {#if phase === "offline"}
-          <span class="hint">Connecting…</span>
-        {:else}
-          <span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd> talk</span>
-          <span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>K</kbd> type</span>
-          <span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>X</kbd> stop</span>
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <div
+        class="pill"
+        class:rest={!busy && !card}
+        class:offline={phase === "offline"}
+        data-mode={mode}
+        role="button"
+        tabindex="-1"
+        aria-label={label}
+        title={busy ? "Click to stop (Ctrl+Shift+X)" : "Click or Ctrl+Shift+Space to talk"}
+        onclick={pillClick}
+      >
+        <Mark size={busy || card ? 20 : 14} {mode} />
+
+        {#if listening || speaking}
+          <span class="wave" class:talk={speaking} aria-hidden="true">
+            {#each Array(9) as _, i (i)}<i style="--i:{i}"></i>{/each}
+          </span>
+        {:else if working}
+          <span class="doing">{doing || "Thinking"}</span>
+        {/if}
+
+        {#if busy}
+          <button class="stop" onclick={stopAll} aria-label="Stop everything">
+            <span></span>
+          </button>
         {/if}
       </div>
     {/if}
-
-    {#if busy && ask?.kind !== "confirm"}
-      <button class="stop" onclick={stopAll} aria-label="Stop everything">
-        <span class="square" aria-hidden="true"></span>Stop
-      </button>
-    {/if}
-
-    {#if ask?.kind === "confirm"}
-      <div class="choices">
-        <button class="yes" onclick={() => answer(true)}>Yes</button>
-        <button class="no" onclick={() => answer(false)}>No</button>
-      </div>
-    {/if}
-  </section>
+  </div>
 </main>

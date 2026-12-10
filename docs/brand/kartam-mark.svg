@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Kartam">
+  <defs>
+    <linearGradient id="k" x1="14" y1="12" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8B7BFF"/>
+      <stop offset=".55" stop-color="#C46BFF"/>
+      <stop offset="1" stop-color="#FF9A4D"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#k)" stroke-linecap="round" stroke-linejoin="round" stroke-width="7.5">
+    <path d="M19 13v38"/>
+    <path d="M45 13 27 32l12.5 12.5"/>
+  </g>
+  <circle cx="47" cy="51" r="4.8" fill="#FF9A4D"/>
+</svg>

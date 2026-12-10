@@ -126,6 +126,12 @@ fn listen_again(app: tauri::AppHandle, core: State<'_, Core>) {
     core.start_listening(&app, true);
 }
 
+/// The pill was clicked: start listening, or finish if already listening.
+#[tauri::command]
+fn toggle_listen(app: tauri::AppHandle, core: State<'_, Core>) {
+    core.toggle_listening(&app);
+}
+
 /// Stop listening without sending anything (Esc, or the user clicked the pill).
 #[tauri::command]
 fn stop_listening(core: State<'_, Core>) {
@@ -215,6 +221,7 @@ pub fn run() {
             current_status,
             set_hit_rect,
             listen_again,
+            toggle_listen,
             stop_listening
         ])
         .run(tauri::generate_context!())

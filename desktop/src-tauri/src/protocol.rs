@@ -101,7 +101,11 @@ pub enum ClientMsg {
         #[serde(skip_serializing_if = "Option::is_none")]
         data: Option<Value>,
     },
-    Cancel,
+    Cancel {
+        /// The kill switch: stop without saying anything.
+        #[serde(default)]
+        quiet: bool,
+    },
 }
 
 // ── Server → client ──────────────────────────────────────────────────────────────────────

@@ -105,8 +105,8 @@ class Session:
                 fut = self.pending.pop(msg.action_id, None)
                 if fut and not fut.done():
                     fut.set_result(msg)
-            case Cancel():
-                await self.stop()
+            case Cancel(quiet=quiet):
+                await self.stop(quiet=quiet)
 
     def on_audio(self, chunk: bytes) -> None:
         if self.audio_fmt is not None:
@@ -161,9 +161,9 @@ class Session:
         elif intent == "slower":
             await self.send(Say(text=self.last_said or "", clip="rate_slower"))
 
-    async def stop(self) -> None:
+    async def stop(self, quiet: bool = False) -> None:
         was_running = await self._cancel_task()
-        if was_running:
+        if was_running and not quiet:
             await self._say(phrase("stopped", self.lang))
         await self.send(Status(state=State.IDLE))
 

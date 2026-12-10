@@ -15,8 +15,8 @@
       {
         "label": "overlay",
         "title": "Kartam",
-        "width": 680,
-        "height": 230,
+        "width": 460,
+        "height": 250,
         "resizable": false,
         "decorations": false,
         "transparent": true,
