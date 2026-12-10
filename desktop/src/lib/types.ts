@@ -20,6 +20,7 @@ export interface HeardEvent {
 export interface SayEvent {
   text: string;
   clip?: string | null;
+  follow_up?: boolean;
 }
 export interface AskEvent {
   question: string;

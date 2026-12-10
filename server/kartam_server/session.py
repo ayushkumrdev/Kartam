@@ -1,3 +1,4 @@
+
 """One user session: listens, routes each command down the cheapest route, runs the actions.
 
 Route order: command matcher → saved plan → planner. Every action passes the safety check,
@@ -8,9 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 import time
 import uuid
+from collections import deque
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta, timezone
+from urllib.parse import quote_plus
 
 import structlog
 
@@ -39,8 +44,18 @@ from .protocol import (
     UserReply,
 )
 from .readout import RawText, Summarizer
+from .talker import NoTalker, Talker, needs_computer
 
 log = structlog.get_logger()
+IST = timezone(timedelta(hours=5, minutes=30))
+_LIVE = re.compile(
+    r"(?<![\w\u0900-\u097f])(?:weather|forecast|temperature|rain|news|headlines|score|"
+    r"stock|share price|price of|exchange rate|mausam|baarish|barish|khabar|samachar|"
+    r"मौसम|बारिश|खबर|समाचार)(?![\w\u0900-\u097f])", re.IGNORECASE)
+_ACK = re.compile(
+    r"^(?:no|nope|nah|nahi+n?|nahin|na|नहीं|नही|ना|yes|yeah|yep|haan?|ha|हाँ|हां|ok|okay|"
+    r"theek hai|thik hai|ठीक है|"
+    r"cancel it|never ?mind|rehne do|रहने दो)[\s.!?,]*(?:thanks?|ji|जी)?[\s.!?]*$")
 Send = Callable[[object], Awaitable[None]]
 
 
@@ -51,8 +66,10 @@ class TaskFailed(Exception):
 class Session:
     def __init__(self, send: Send, asr: AsrEngine, planner: Planner, *,
                  action_timeout: float = 10.0, confirm_timeout: float = 20.0,
-                 max_planner_steps: int = 15, summarizer: Summarizer | None = None):
+                 max_planner_steps: int = 15, summarizer: Summarizer | None = None,
+                 talker: Talker | None = None):
         self.send = send
+        self.talker = talker or NoTalker()
         self.summarizer = summarizer or RawText()
         self.asr = asr
         self.planner = planner
@@ -60,7 +77,7 @@ class Session:
         self.confirm_timeout = confirm_timeout
         self.max_planner_steps = max_planner_steps
 
-        self.lang = "hi"
+        self.lang = "en"
         self.local_routing = False  # the desktop routes its own transcripts
         self.task: asyncio.Task | None = None
         self.pending: dict[str, asyncio.Future] = {}
@@ -69,6 +86,8 @@ class Session:
         self.last_said: str | None = None
         self.screen: ScreenSummary | None = None
         self.asking_id: str | None = None  # set while a question waits for a spoken answer
+        # The last few exchanges, so follow-ups ("aur uska?", "why?") make sense.
+        self.conversation: deque[tuple[str, str]] = deque(maxlen=6)
 
     # ── Incoming ────────────────────────────────────────────────────────────────────────────
 
@@ -102,6 +121,7 @@ class Session:
         self.audio_fmt = None
         self.audio.clear()
         if fmt is None or not audio:
+            await self.send(Status(state=State.IDLE))  # never leave the overlay on "Listening"
             return
         await self.send(Status(state=State.THINKING))
         try:
@@ -109,6 +129,9 @@ class Session:
         except Exception as e:  # noqa: BLE001 — any ASR failure is reported, never fatal
             log.warning("asr_failed", error=str(e))
             await self.send(Status(state=State.ERROR, text="Couldn't hear that"))
+            return
+        if not text.strip():  # silence, or nothing the recogniser could make out
+            await self.send(Status(state=State.IDLE))
             return
         await self.send(Heard(text=text, final=True))
         if self.local_routing and not self.asking_id:
@@ -166,7 +189,29 @@ class Session:
         route = plan.route if plan else "planner"
         log.info("command", text=text, intent=m.intent if m else None, route=route)
         try:
-            if plan:
+            if not plan and _ACK.match(text.strip().lower()):
+                # A bare "no", "nahi", "ok", "thanks" with no question pending (e.g. the
+                # question timed out) is never a task: never hand it to the planner.
+                route = "ack"
+                await self._finish(True, phrase("ok", self.lang), route)
+            elif not plan and _LIVE.search(text):
+                # Weather, news, scores, prices change: show the live answer, never guess.
+                route = "live"
+                q = quote_plus(text)
+                await self._do(Action(tool=Tool.OPEN_URL,
+                                      args={"url": f"https://www.google.com/search?q={q}"}))
+                await self._finish(True, phrase("live", self.lang), route)
+            elif not plan and not needs_computer(text):
+                route = "chat"
+                await self.send(Status(state=State.THINKING))
+                said = await self.talker.respond(text, list(self.conversation), _now(), self.lang)
+                if said is None:  # no chat model, or it failed: let the planner try
+                    route = "planner"
+                    await self._plan_loop(text)
+                else:
+                    await self._finish(True, said, route, follow_up=True)
+                    self.conversation.append((text, said))
+            elif plan:
                 said = None
                 for action in plan.actions:
                     obs = await self._do(action)
@@ -183,15 +228,25 @@ class Session:
             log.info("command_done", route=route, ms=round((time.perf_counter() - t0) * 1000))
 
     async def _plan_loop(self, text: str) -> None:
-        ctx = PlannerContext(command=text, reply_language=self.lang, screen=self.screen)
+        ctx = PlannerContext(command=text, reply_language=self.lang, screen=self.screen,
+                             conversation=list(self.conversation), now=_now())
         for _ in range(self.max_planner_steps):
             await self.send(Status(state=State.THINKING))
             action = await self.planner.next_action(ctx)
             if action.tool == Tool.DONE:
                 ok = action.args.get("ok", True)
-                await self._finish(bool(ok), action.args.get("say") or action.say
-                                   or phrase("done", self.lang), "planner")
+                said = action.args.get("say") or action.say or phrase("done", self.lang)
+                # An answer with no computer step is conversation: the desktop listens again
+                # after speaking it, so the user can just carry on talking.
+                chat = not ctx.history and bool(ok)
+                await self._finish(bool(ok), said, "chat" if chat else "planner",
+                                   follow_up=chat)
+                self.conversation.append((text, said))
                 return
+            recent = [s.action for s in ctx.history[-2:]]
+            if len(recent) == 2 and all(a.tool == action.tool and a.args == action.args
+                                        for a in recent):
+                break  # the same step a third time: the planner is stuck, stop now
             step = Step(action)
             try:
                 obs = await self._do(action)
@@ -260,10 +315,16 @@ class Session:
         self.last_said = text
         await self.send(Say(text=text))
 
-    async def _finish(self, ok: bool, text: str, route: str) -> None:
+    async def _finish(self, ok: bool, text: str, route: str, follow_up: bool = False) -> None:
         self.last_said = text
-        await self.send(Done(ok=ok, text=text, route=route))
+        await self.send(Done(ok=ok, text=text, route=route, follow_up=follow_up))
         await self.send(Status(state=State.DONE if ok else State.ERROR, text=text))
+
+
+def _now() -> str:
+    # The user's clock, not the server's: Kartam's users are in India.
+    t = datetime.now(IST)
+    return t.strftime("%A %d %B %Y, %I:%M %p IST")
 
 
 def _describe(action: Action) -> str:

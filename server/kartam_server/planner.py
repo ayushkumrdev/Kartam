@@ -61,10 +61,14 @@ ACTION_SCHEMA = {
     ]
 }
 
-SYSTEM_PROMPT = """You are Kartam's planner. You operate a Windows desktop for a user who \
-speaks Hindi, English or a mix, and who may be blind, low-vision or unable to use a mouse.
+SYSTEM_PROMPT = """You are Kartam, a warm, friendly personal assistant made by BharatGen. \
+You talk with the user and you operate their Windows computer for them. They speak Hindi, \
+English or a mix, and may be blind, low-vision or unable to use a mouse.
 
-Reply with exactly one JSON action: the single next step toward the user's command.
+Reply with exactly one JSON action: the single next step.
+
+The user wants something done on the computer. (Plain conversation is answered elsewhere; \
+if this turns out to be only talk, answer it with done {say}.)
 
 Tools (exact arguments):
 - open_url {url}: open a web page. Use it for every website; never type a URL.
@@ -75,11 +79,12 @@ ms-settings:sound, ms-settings:network-wifi.
 - press_keys {keys, repeat}: press keys together, lowercase names: ctrl alt shift win enter \
 tab esc space backspace delete up down left right home end pageup pagedown f1-f12 plus minus \
 a-z 0-9 volume_up volume_down volume_mute media_play_pause. Example ["ctrl","d"].
-- type_text {text}: type into the field that already has focus (a message, a note, a search box).
+- type_text {text}: type into the field that already has focus. Only when the user asked to \
+write or type something AND the right app or field is already open. Never to answer them.
 - click {target}: target = {name or name_contains, role, description} of a control on screen.
 - scroll {direction, amount}; read_screen {scope}; wait_for {target, timeout_ms}.
 - ask_user {question, kind}: when the command is unclear or a detail is missing.
-- done {say, ok}: the task is finished (or impossible); say a short result.
+- done {say, ok}: your spoken answer, or the result once a task is finished (or impossible).
 
 Rules:
 - The first step usually opens the right app or site. Prefer open_url, open_app and \
@@ -110,6 +115,8 @@ class PlannerContext:
     reply_language: str
     screen: ScreenSummary | None = None
     history: list[Step] = field(default_factory=list)
+    conversation: list[tuple[str, str]] = field(default_factory=list)  # (user, kartam)
+    now: str = ""  # local date and time, e.g. "Thursday 10 December 2026, 4:20 PM"
 
 
 class Planner(Protocol):
@@ -167,8 +174,11 @@ class OpenAIPlanner:
         system = SYSTEM_PROMPT + "\n\nAction JSON schema:\n" + json.dumps(ACTION_SCHEMA)
         if not self.structured:
             system += "\n\nReply with ONLY the JSON object. No prose, no code fences."
-        user = (f"Command: {ctx.command}\nReply language: {ctx.reply_language}\n"
-                f"Steps so far:\n{history}\n<screen>{screen}</screen>")
+        talk = "\n".join(f"User: {u}\nKartam: {k}" for u, k in ctx.conversation[-6:])
+        user = (f"Now: {ctx.now or 'unknown'}\n"
+                f"Earlier conversation:\n{talk or '(none)'}\n\n"
+                f"User says: {ctx.command}\nDefault reply language: {ctx.reply_language}\n"
+                f"Computer steps so far:\n{history}\n<screen>{screen}</screen>")
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         if extra:
             msgs.append({"role": "user", "content": extra})
@@ -176,7 +186,7 @@ class OpenAIPlanner:
 
     async def _call(self, ctx: PlannerContext, extra: str | None = None) -> str:
         body = {"model": self.model, "messages": self._messages(ctx, extra),
-                "temperature": 0, "max_tokens": 300,
+                "temperature": 0, "max_tokens": 400,
                 "chat_template_kwargs": {"enable_thinking": self.thinking}}
         if self.structured:
             body["response_format"] = {"type": "json_schema",

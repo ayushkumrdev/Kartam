@@ -108,6 +108,10 @@ impl Runtime {
 
     // ── Events from the server connection ──────────────────────────────────────────────
 
+    pub fn is_online(&self) -> bool {
+        self.online.load(SeqCst)
+    }
+
     pub fn set_online(&self, online: bool) {
         self.online.store(online, SeqCst);
         if !online {

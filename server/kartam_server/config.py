@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     # Chosen by scripts/bench_mancha.py on 2026-12-10: Patram read and located controls on a
     # screen better and 3x faster than Kimi-VL-A3B-Thinking (whose thinking can't be disabled).
     vision_model: str = "Patram1.5-7B"
+    # Conversation ("hi", questions, jokes, advice). Empty = the planner model.
+    chat_model: str = ""
     tts_model: str = "sooktam2"  # Mancha /v1/audio/speech; ~8 s per sentence today
 
     action_timeout_s: float = 10.0

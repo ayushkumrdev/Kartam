@@ -65,7 +65,7 @@ class Hello(BaseModel):
     protocol: int = PROTOCOL_VERSION
     client_version: str
     os: str = "windows"
-    reply_language: str = "hi"  # language Kartam speaks back in
+    reply_language: str = "en"  # language Kartam speaks back in
     # "local_routing": the desktop runs the matcher and saved plans itself. After speech
     # recognition the server only sends `heard` (final); the desktop either acts on it or
     # sends the text back as a `transcript` for the planner.
@@ -165,7 +165,8 @@ class Done(BaseModel):
     type: Literal["done"] = "done"
     ok: bool
     text: str
-    route: str  # matcher | saved_plan | planner — for metrics
+    route: str  # matcher | saved_plan | planner | chat — for metrics
+    follow_up: bool = False  # a conversational answer: listen again once it has been spoken
 
 
 ServerMessage = Status | Heard | ActionMsg | Say | Done

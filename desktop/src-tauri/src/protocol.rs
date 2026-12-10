@@ -108,7 +108,14 @@ pub enum ServerMsg {
     Heard { text: String, #[serde(rename = "final")] is_final: bool },
     Action { action_id: String, action: Action },
     Say { text: String, clip: Option<String> },
-    Done { ok: bool, text: String, route: String },
+    Done {
+        ok: bool,
+        text: String,
+        route: String,
+        /// A conversational answer: listen again once it has been spoken.
+        #[serde(default)]
+        follow_up: bool,
+    },
 }
 
 /// What a tool returns to the server.

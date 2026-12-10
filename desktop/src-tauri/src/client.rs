@@ -141,10 +141,10 @@ fn handle(app: &AppHandle, rt: &Arc<Runtime>, raw: &str) {
         ServerMsg::Say { text, clip } => {
             let _ = app.emit("kartam://say", json!({ "text": text, "clip": clip }));
         }
-        ServerMsg::Done { text, ok, route } => {
+        ServerMsg::Done { text, ok, route, follow_up } => {
             log::info!("server done ok={ok} route={route}");
             rt.on_server_settled();
-            let _ = app.emit("kartam://say", json!({ "text": text }));
+            let _ = app.emit("kartam://say", json!({ "text": text, "follow_up": follow_up }));
         }
         ServerMsg::Action { action_id, action } => {
             if action.tool == Tool::AskUser {

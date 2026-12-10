@@ -3,6 +3,7 @@ import asyncio
 from kartam_server.asr import NoAsr
 from kartam_server.planner import NullPlanner
 from kartam_server.protocol import (
+    Action,
     ActionMsg,
     Done,
     Observation,
@@ -184,4 +185,70 @@ async def test_read_screen_is_spoken_as_a_summary():
     await s.on_message(Transcript(text="read this page"))
     await s.task
     done = [m for m in sent if isinstance(m, Done)]
-    assert done[-1].ok and done[-1].text == "summary[hi]: Inbox"
+    assert done[-1].ok and done[-1].text == "summary[en]: Inbox"
+
+
+class ChatPlanner:
+    """Answers directly, and records what context it was given."""
+
+    def __init__(self):
+        self.contexts = []
+
+    async def next_action(self, ctx):
+        self.contexts.append(ctx)
+        return Action(tool=Tool.DONE, args={"say": f"answer to {ctx.command}", "ok": True})
+
+
+async def test_conversation_answers_follow_up_and_remember():
+    d = FakeDesktop()
+    planner = ChatPlanner()
+    d.session = Session(d.send, NoAsr(), planner, action_timeout=1)
+    await run(d, "capital of australia kya hai")
+    await run(d, "aur uski population?")
+    assert d.actions == []  # talking never touches the computer
+    assert d.done[-1].route == "chat" and d.done[-1].follow_up
+    assert planner.contexts[1].conversation == [
+        ("capital of australia kya hai", "answer to capital of australia kya hai")]
+    assert "IST" in planner.contexts[0].now
+
+
+async def test_silence_returns_the_overlay_to_idle():
+    from kartam_server.protocol import AudioEnd, AudioStart, State, Status
+
+    sent = []
+
+    async def send(msg):
+        sent.append(msg)
+
+    s = Session(send, FakeAsr("  "), NullPlanner())
+    await s.on_message(AudioStart(codec="pcm16", sample_rate=16000))
+    s.on_audio(b"\x00\x00" * 1600)
+    await s.on_message(AudioEnd())
+    assert isinstance(sent[-1], Status) and sent[-1].state == State.IDLE
+    await s.on_message(AudioStart(codec="pcm16", sample_rate=16000))
+    await s.on_message(AudioEnd())  # no audio at all
+    assert sent[-1].state == State.IDLE
+
+
+async def test_bare_no_with_nothing_pending_does_nothing():
+    for word in ("nahi", "no", "नहीं", "okay", "never mind"):
+        d = make()
+        await run(d, word)
+        assert d.actions == [] and d.done[-1].route == "ack", word
+
+
+class FakeTalker:
+    async def respond(self, text, conversation, now, lang="en"):
+        return f"chat: {text}"
+
+
+async def test_talk_goes_to_the_talker_and_tasks_to_the_planner():
+    d = FakeDesktop()
+    planner = ChatPlanner()
+    d.session = Session(d.send, NoAsr(), planner, action_timeout=1, talker=FakeTalker())
+    await run(d, "tell me a joke")
+    assert d.done[-1].text == "chat: tell me a joke" and d.done[-1].follow_up
+    assert planner.contexts == []  # the planner was never asked
+    await run(d, "download my electricity bill")
+    assert len(planner.contexts) == 1
+    assert planner.contexts[0].conversation == [("tell me a joke", "chat: tell me a joke")]

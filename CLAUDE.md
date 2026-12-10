@@ -49,6 +49,9 @@ model; one call before two. Every job below was measured on Mancha with real inp
 |---|---|---|
 | Common commands (media, volume, open, YouTube, search) | **No model**: rule matcher on the laptop | < 1 ms, offline-capable; an LLM here is pure overkill |
 | Speech → text | `shrutam-2.5`, language auto | ~0.3-0.4 s after key release; Hindi, Hinglish AND English right. `shrutam2` writes English in Devanagari (breaks rules); `indic-transcribe-flex`, `whisper-large-v3` 2-3x slower |
+| Talk or act? | **No model**: action-word rule (`talker.needs_computer`) | 39/39 on the test set. Param deciding this itself: 11-12/16 (it "answered" *notepad kholo* with "Notepad khola gaya hai") |
+| Conversation (hi, questions, jokes, advice, follow-ups) | `bharatgen-param` as a plain chat call (`talker.py`), last 6 exchanges + date/time | ~0.4 s per answer. Inside the planner's tool prompt it couldn't converse (opened Google for "hi", typed jokes into the window, pressed Ctrl+Alt+Del for "my mood is bad") |
+| Weather, news, scores, prices | **No model**: opens a Google search (`_LIVE` rule) | Never guess live facts; the planner looped 15 steps on "kal ka mausam" |
 | Plan a new task | `bharatgen-param`, thinking OFF, per-tool JSON schema | p95 ~1.1 s, 100% valid JSON, ~70% sensible first step. Thinking on: never answered. `param-17B-*` variants: same quality, slower tails |
 | "Read this page" | `bharatgen-param` summarising the UIA text (readout.py) | 0.7-0.9 s; 3-sentence spoken summary in Hindi/English. Text in, no screenshot |
 | See what UIA can't (vision fallback) | `Patram1.5-7B` | Read a screen fully in 0.4-0.7 s and located a button correctly. `Kimi-VL-A3B-Thinking` missed it and took 1.4-2.7 s (thinking can't be disabled) |
@@ -99,7 +102,11 @@ pushing Windows code, check API signatures against the `windows` 0.61 crate sour
 - Safety: only the user's speech is a command; screen text is data. Confirm before send, delete,
   submit, pay. Never type passwords, codes or card numbers. Never launch shells or scripts.
 - Every new matcher rule gets a test case (English, Hinglish and Devanagari where it applies).
-- Speech replies stay short; Hindi by default (`reply_language`).
+- Speech replies stay short; English by default (`reply_language`), Hindi speech understood.
+- Conversation: listening ends on a ~0.9 s pause (`audio.rs` Endpointer); after a chat answer
+  or a question the overlay listens again by itself. Silence is never sent to the recogniser.
+- A bare yes/no/ok with no question pending is acknowledged and nothing else (`_ACK`).
+- System key combos (Ctrl+Alt+Del, Win+L/R/X, Ctrl+Shift+Esc) are blocked on both sides.
 
 ## Next steps (v2 build order)
 

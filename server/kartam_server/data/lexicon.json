@@ -232,6 +232,14 @@
     "ज्यादा": 30
   },
   "phrases": {
+    "live": {
+      "hi": "Google पर ताज़ा जानकारी खोल दी है",
+      "en": "I've opened the latest on Google"
+    },
+    "ok": {
+      "hi": "ठीक है",
+      "en": "Okay"
+    },
     "done": {
       "hi": "हो गया",
       "en": "Done"

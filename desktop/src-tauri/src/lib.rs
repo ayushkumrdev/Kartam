@@ -31,21 +31,42 @@ struct Core {
 }
 
 impl Core {
-    /// Push-to-talk as a toggle: one press starts, the next press sends.
-    /// (A toggle is easier than holding keys down for users with limited hand movement.)
+    /// The hotkey: starts listening, or (if already listening) ends the turn now. Listening
+    /// also ends by itself when the user stops talking, so one press is enough.
     fn toggle_listening(&self, app: &tauri::AppHandle) {
-        let mut rec = self.recording.lock().unwrap();
-        if let Some(r) = rec.take() {
-            drop(r); // stops the microphone
-            let _ = self.tx.send(Out::Json(ClientMsg::AudioEnd));
+        let listening = self.recording.lock().unwrap_or_else(|e| e.into_inner()).is_some();
+        if listening {
+            self.end_listening(audio::Endpoint::SpeechEnded);
+        } else {
+            self.start_listening(app, false);
+        }
+    }
+
+    /// `follow_up`: Kartam just answered or asked something and listens for the reply
+    /// without a key press; it gives up sooner if the user says nothing.
+    fn start_listening(&self, app: &tauri::AppHandle, follow_up: bool) {
+        let mut rec = self.recording.lock().unwrap_or_else(|e| e.into_inner());
+        if rec.is_some() {
+            return;
+        }
+        if !self.rt.is_online() {
+            // Speech is recognised on the server: say so instead of listening into the void.
+            self.rt.emit_status("error", Some("Can't reach the Kartam server. Type with Ctrl+Shift+K."));
             return;
         }
         let _ = self.tx.send(Out::Json(ClientMsg::AudioStart {
             codec: "pcm16".into(),
             sample_rate: audio::SAMPLE_RATE,
         }));
+        self.rt.emit_status("listening", None);
         let (atx, mut arx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
-        match audio::start(atx) {
+        let handle = app.clone();
+        let on_end = move |end: audio::Endpoint| {
+            // Runs on the audio thread, which must not stop its own stream: hand it off.
+            std::thread::spawn(move || handle.state::<Core>().end_listening(end));
+        };
+        let no_speech_ms = if follow_up { 6_000 } else { 8_000 };
+        match audio::start(atx, no_speech_ms, on_end) {
             Ok(r) => {
                 *rec = Some(r);
                 let tx = self.tx.clone();
@@ -60,11 +81,23 @@ impl Core {
             Err(e) => {
                 log::error!("microphone: {e}");
                 let _ = self.tx.send(Out::Json(ClientMsg::AudioEnd));
-                let _ = app.emit(
-                    "kartam://status",
-                    serde_json::json!({"state": "error", "text": "माइक नहीं मिला · No microphone"}),
-                );
+                self.rt.emit_status("error", Some("No microphone found"));
             }
+        }
+    }
+
+    fn end_listening(&self, end: audio::Endpoint) {
+        let Some(r) = self.recording.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+            return; // already ended (hotkey and silence can race)
+        };
+        drop(r); // stops the microphone
+        log::info!("listening ended: {end:?}");
+        if end == audio::Endpoint::NoSpeech {
+            // Nothing said: don't send noise to the recogniser, which invents words from it.
+            self.rt.emit_status("idle", None);
+        } else {
+            let _ = self.tx.send(Out::Json(ClientMsg::AudioEnd));
+            self.rt.emit_status("thinking", None);
         }
     }
 }
@@ -78,6 +111,19 @@ fn send_text(text: String, core: State<'_, Core>) {
 #[tauri::command]
 fn cancel(core: State<'_, Core>) {
     core.rt.stop();
+}
+
+/// After Kartam has spoken an answer or a question, listen for the reply: a conversation,
+/// not a walkie-talkie.
+#[tauri::command]
+fn listen_again(app: tauri::AppHandle, core: State<'_, Core>) {
+    core.start_listening(&app, true);
+}
+
+/// Stop listening without sending anything (Esc, or the user clicked the pill).
+#[tauri::command]
+fn stop_listening(core: State<'_, Core>) {
+    core.end_listening(audio::Endpoint::NoSpeech);
 }
 
 #[tauri::command]
@@ -129,7 +175,7 @@ pub fn run() {
         )
         .setup(move |app| {
             let url = std::env::var("KARTAM_SERVER").unwrap_or_else(|_| DEFAULT_SERVER.into());
-            let lang = std::env::var("KARTAM_LANGUAGE").unwrap_or_else(|_| "hi".into());
+            let lang = std::env::var("KARTAM_LANGUAGE").unwrap_or_else(|_| "en".into());
             // Compile the matcher's rules now, so the first command is instant.
             std::thread::spawn(local::matcher::warm_up);
             let (tx, rx) = client::channel();
@@ -154,7 +200,9 @@ pub fn run() {
             cancel,
             end_typing,
             current_status,
-            set_interactive
+            set_interactive,
+            listen_again,
+            stop_listening
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kartam");

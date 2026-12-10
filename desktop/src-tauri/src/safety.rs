@@ -87,6 +87,14 @@ fn target_text(action: &Action) -> String {
 }
 
 /// What the laptop thinks of an action, whoever sent it.
+/// Ctrl+Alt+Del, Win+L, Win+X, Win+R, Ctrl+Shift+Esc: never by voice. Same rule as `safety.py`.
+fn system_combo(keys: &[&str]) -> bool {
+    let has = |k: &str| keys.contains(&k);
+    (has("ctrl") && has("alt") && (has("del") || has("delete") || has("end")))
+        || (has("win") && (has("l") || has("x") || has("r")))
+        || (has("ctrl") && has("shift") && has("esc"))
+}
+
 pub fn check(action: &Action) -> Verdict {
     match action.tool {
         Tool::TypeText => {
@@ -112,6 +120,9 @@ pub fn check(action: &Action) -> Verdict {
                 .map(|a| a.iter().filter_map(|k| k.as_str()).map(str::to_lowercase).collect())
                 .unwrap_or_default();
             let combo: Vec<&str> = combo.iter().map(String::as_str).collect();
+            if system_combo(&combo) {
+                return Verdict::Block("I don't press system keys like that.".into());
+            }
             if matches!(combo.as_slice(), ["ctrl", "shift", "delete"] | ["shift", "delete"]) {
                 return Verdict::Confirm;
             }
@@ -196,6 +207,15 @@ mod tests {
     fn act(tool: Tool, args: Value) -> Action {
         let args: Map<String, Value> = serde_json::from_value(args).unwrap();
         Action { tool, args, say: None, needs_confirmation: false }
+    }
+
+    #[test]
+    fn system_keys_are_blocked_but_close_window_is_not() {
+        let k = |keys: Value| act(Tool::PressKeys, json!({ "keys": keys }));
+        assert!(matches!(check(&k(json!(["ctrl", "alt", "del"]))), Verdict::Block(_)));
+        assert!(matches!(check(&k(json!(["win", "l"]))), Verdict::Block(_)));
+        assert!(matches!(check(&k(json!(["alt", "f4"]))), Verdict::Allow));
+        assert!(matches!(check(&k(json!(["win", "d"]))), Verdict::Allow));
     }
 
     fn click(name: &str) -> Action {

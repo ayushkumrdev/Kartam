@@ -36,6 +36,15 @@ def _target_text(action: Action) -> str:
     return " ".join(str(t.get(k) or "") for k in ("name", "name_contains", "description"))
 
 
+def system_combo(keys: tuple[str, ...]) -> bool:
+    """Ctrl+Alt+Del, Win+L, Win+X, Win+R, Ctrl+Shift+Esc: lock, sign out, power, run.
+    The planner once pressed Ctrl+Alt+Del for "my mood is bad" (2026-12-10). Never by voice."""
+    k = {x.lower() for x in keys}
+    return bool(({"ctrl", "alt"} <= k and k & {"del", "delete", "end"})
+                or ("win" in k and k & {"l", "x", "r"})
+                or ({"ctrl", "shift", "esc"} <= k))
+
+
 def check(action: Action) -> Action:
     """Return the action (possibly marked as needing confirmation) or raise Blocked."""
     if action.tool == Tool.TYPE_TEXT:
@@ -50,6 +59,8 @@ def check(action: Action) -> Action:
             action = action.model_copy(update={"needs_confirmation": True})
     if action.tool == Tool.PRESS_KEYS:
         combo = tuple(k.lower() for k in action.args.get("keys", []))
+        if system_combo(combo):
+            raise Blocked("I don't press system keys like that.")
         if combo in _BLOCKED_KEYS:
             action = action.model_copy(update={"needs_confirmation": True})
         if combo in {("enter",), ("ctrl", "enter")} and action.args.get("sends"):

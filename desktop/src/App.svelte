@@ -7,38 +7,65 @@
   import { earcon } from "./lib/earcons";
 
   let phase = $state<State>("offline");
-  let heard = $state("");
-  let line = $state("");
+  let heard = $state(""); // what the user said
+  let reply = $state(""); // what Kartam said or is doing
   let ask = $state<AskEvent | null>(null);
+  let speaking = $state(false);
+  let followUp = $state(false); // listening again after an answer, without a key press
   let typing = $state(false);
   let typed = $state("");
   let input: HTMLInputElement | undefined = $state();
   let fadeTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const expanded = $derived(
-    typing || !!ask || (phase !== "idle" && phase !== "offline") || !!line,
+  const open = $derived(
+    typing || !!ask || speaking || !!reply || !!heard ||
+      !["idle", "offline"].includes(phase),
   );
 
-  const label: Record<State, string> = {
-    offline: "जुड़ रहा है… · Connecting…",
-    idle: "Ctrl + Shift + Space",
-    listening: "सुन रहा हूँ… · Listening…",
-    thinking: "समझ रहा हूँ… · Thinking…",
-    acting: "कर रहा हूँ… · Working…",
-    waiting_for_user: "आपका जवाब? · Your answer?",
-    done: "",
-    error: "",
+  const status: Record<State, string> = {
+    offline: "Connecting…",
+    idle: "Ready",
+    listening: "Listening",
+    thinking: "Thinking",
+    acting: "Working",
+    waiting_for_user: "Your turn",
+    done: "Done",
+    error: "Problem",
   };
 
-  function settleSoon() {
+  const placeholder: Partial<Record<State, string>> = {
+    listening: "Go ahead, I'm listening…",
+    thinking: "One moment…",
+    acting: "On it…",
+  };
+
+  function clearSoon(ms = 6000) {
     clearTimeout(fadeTimer);
     fadeTimer = setTimeout(() => {
-      if (phase === "done" || phase === "error") {
-        phase = "idle";
-        line = "";
+      if (!speaking && ["done", "error", "idle"].includes(phase) && !ask) {
+        phase = phase === "offline" ? phase : "idle";
+        reply = "";
         heard = "";
       }
-    }, 3500);
+    }, ms);
+  }
+
+  /** Speak, then (in a conversation) listen for the reply without a key press. */
+  function say(text: string, thenListen: boolean) {
+    reply = text;
+    speak(
+      text,
+      () => {
+        speaking = false;
+        if (thenListen && phase !== "listening") {
+          followUp = true;
+          invoke("listen_again");
+        } else {
+          clearSoon();
+        }
+      },
+      () => (speaking = true),
+    );
   }
 
   // Click-through unless there is something to click or type into.
@@ -51,41 +78,49 @@
       listen<StatusEvent>("kartam://status", ({ payload }) => {
         const prev = phase;
         phase = payload.state;
-        if (payload.text) line = payload.text;
         if (phase === "listening" && prev !== "listening") {
+          clearTimeout(fadeTimer);
           stopSpeaking();
+          speaking = false;
           heard = "";
-          line = "";
+          if (!ask) reply = "";
           earcon.listen();
         }
+        if (phase === "thinking" || phase === "acting") clearTimeout(fadeTimer);
+        if (phase === "acting" && payload.text) reply = payload.text;
         if (phase === "done") {
           earcon.done();
           ask = null;
-          settleSoon();
+          if (!speaking) clearSoon();
         }
         if (phase === "error") {
           earcon.error();
           ask = null;
-          settleSoon();
+          if (payload.text) reply = payload.text;
+          clearSoon();
         }
-        if (phase === "idle") ask = null;
+        if (phase === "idle") {
+          ask = null;
+          // A follow-up window that heard nothing just closes quietly.
+          if (followUp) {
+            followUp = false;
+            clearSoon(2500);
+          }
+        }
       }),
       listen<HeardEvent>("kartam://heard", ({ payload }) => {
         heard = payload.text;
+        followUp = false;
         if (payload.final) earcon.heard();
       }),
       listen<SayEvent>("kartam://say", ({ payload }) => {
         if (payload.clip === "rate_slower") slower();
-        if (payload.text) {
-          line = payload.text;
-          speak(payload.text);
-        }
+        if (payload.text) say(payload.text, !!payload.follow_up);
       }),
       listen<AskEvent>("kartam://ask", ({ payload }) => {
         ask = payload;
-        line = payload.question;
         earcon.ask();
-        speak(payload.question);
+        say(payload.question, true); // answer by voice, or with the buttons
       }),
       listen("kartam://typing", async () => {
         typing = true;
@@ -96,10 +131,7 @@
     // Catch up on anything that happened before the listeners were ready (e.g. connected).
     Promise.all(offs).then(async () => {
       const s = await invoke<StatusEvent>("current_status");
-      if (phase === "offline") {
-        phase = s.state;
-        if (s.text) line = s.text;
-      }
+      if (phase === "offline") phase = s.state;
     });
     return () => offs.forEach((p) => p.then((off) => off()));
   });
@@ -109,7 +141,10 @@
     const text = typed.trim();
     typed = "";
     await closeTyping();
-    if (text) await invoke("send_text", { text });
+    if (text) {
+      heard = text;
+      await invoke("send_text", { text });
+    }
   }
 
   async function closeTyping() {
@@ -118,49 +153,74 @@
   }
 
   async function answer(yes: boolean) {
-    await invoke("send_text", { text: yes ? "हाँ" : "नहीं" });
+    await invoke("stop_listening");
+    await invoke("send_text", { text: yes ? "yes" : "no" });
   }
 </script>
 
 <main class="stage">
   <section
-    class="pill"
-    class:expanded
+    class="dock"
+    class:open
     data-state={phase}
+    class:speaking
     role="status"
     aria-live="polite"
     aria-label="Kartam"
   >
     <div class="orb" aria-hidden="true">
-      <span class="ring"></span>
-      <svg viewBox="0 0 24 24" class="mic"
-        ><path
-          d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12Z"
-        /></svg
-      >
+      {#if phase === "listening"}
+        <div class="wave"><i></i><i></i><i></i><i></i><i></i></div>
+      {:else if speaking}
+        <div class="wave talk"><i></i><i></i><i></i><i></i><i></i></div>
+      {:else}
+        <span class="core"></span>
+      {/if}
+      <span class="halo"></span>
     </div>
 
-    <div class="body">
-      {#if typing}
-        <form onsubmit={submitTyped}>
-          <input
-            bind:this={input}
-            bind:value={typed}
-            placeholder="Type a command · कमांड लिखें"
-            aria-label="Type a command"
-            onkeydown={(e) => e.key === "Escape" && closeTyping()}
-          />
-        </form>
-      {:else}
-        {#if heard}<p class="heard">“{heard}”</p>{/if}
-        <p class="line">{line || label[phase]}</p>
-      {/if}
-    </div>
+    {#if typing}
+      <form class="content" onsubmit={submitTyped}>
+        <input
+          bind:this={input}
+          bind:value={typed}
+          placeholder="Ask Kartam anything, or tell it what to do…"
+          aria-label="Type to Kartam"
+          onkeydown={(e) => e.key === "Escape" && closeTyping()}
+        />
+        <p class="hint"><kbd>Enter</kbd> send · <kbd>Esc</kbd> close</p>
+      </form>
+    {:else if open}
+      <div class="content">
+        {#if heard}<p class="you"><span>You</span>{heard}</p>{/if}
+        <p class="reply" class:dim={!reply}>
+          {reply || placeholder[phase] || ""}
+        </p>
+        <div class="meta">
+          <span class="chip">{followUp && phase === "listening" ? "Listening for your reply" : status[phase]}</span>
+          {#if phase === "listening"}
+            <span class="hint">Just pause when you're done</span>
+          {:else if ask?.kind === "confirm"}
+            <span class="hint">Say yes or no</span>
+          {/if}
+        </div>
+      </div>
+    {:else}
+      <div class="idle">
+        <span class="name">Kartam</span>
+        {#if phase === "offline"}
+          <span class="hint">Connecting…</span>
+        {:else}
+          <span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd> talk</span>
+          <span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>K</kbd> type</span>
+        {/if}
+      </div>
+    {/if}
 
     {#if ask?.kind === "confirm"}
       <div class="choices">
-        <button class="yes" onclick={() => answer(true)}>हाँ · Yes</button>
-        <button class="no" onclick={() => answer(false)}>नहीं · No</button>
+        <button class="yes" onclick={() => answer(true)}>Yes</button>
+        <button class="no" onclick={() => answer(false)}>No</button>
       </div>
     {/if}
   </section>
