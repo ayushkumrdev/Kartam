@@ -12,7 +12,7 @@ Not an accessibility product (though it works hands-free). Built at BharatGen on
 
 Decisions already made:
 - Windows desktop only for v1. Native Tauri 2 (Rust) app + Svelte overlay. Not Python, not Electron.
-- **Laptop first:** common commands must finish on the laptop with no server call (v2 plan).
+- **Device first:** common commands must finish on the device with no server call (v2 plan).
   Order of routes: on-laptop matcher → saved plans → Param planner → UI Automation → vision.
 - Act through **app APIs first** (media session, Core Audio, URI schemes, Office COM, Windows
   MCP connectors), then **UI Automation**, then keys. Clicking by coordinates is last.
