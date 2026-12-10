@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     asr_model: str = "shrutam-2.5"
     asr_language: str | None = "hi"  # Shrutam language hint; empty to auto-detect
     asr_api_key: str = "EMPTY"  # set via KARTAM_ASR_API_KEY; never commit it
+    # Chosen by scripts/bench_mancha.py on 2026-12-10: Patram read and located controls on a
+    # screen better and 3x faster than Kimi-VL-A3B-Thinking (whose thinking can't be disabled).
+    vision_model: str = "Patram1.5-7B"
+    tts_model: str = "sooktam2"  # Mancha /v1/audio/speech; ~8 s per sentence today
 
     action_timeout_s: float = 10.0
     confirm_timeout_s: float = 20.0

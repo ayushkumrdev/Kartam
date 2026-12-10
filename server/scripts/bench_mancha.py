@@ -34,7 +34,7 @@ from kartam_server.config import settings  # noqa: E402
 from kartam_server.planner import OpenAIPlanner, PlannerContext, parse_action  # noqa: E402
 
 PLANNER_TARGET_MS = 1500
-VISION_MODEL = "Patram1.5-7B"
+VISION_MODEL = settings.vision_model
 
 
 def pct(values: list[float], p: float) -> float:
