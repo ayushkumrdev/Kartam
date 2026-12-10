@@ -1,4 +1,4 @@
-//! Connection to the Sangam gateway. One WebSocket, reconnects on its own.
+//! Connection to the Kartam gateway. One WebSocket, reconnects on its own.
 //! The server decides; this side acts and reports back.
 
 use std::time::Duration;
@@ -27,7 +27,7 @@ pub fn spawn(app: AppHandle, url: String, reply_language: String) -> Sender {
 }
 
 fn emit_status(app: &AppHandle, state: &str, text: Option<&str>) {
-    let _ = app.emit("sangam://status", json!({ "state": state, "text": text }));
+    let _ = app.emit("kartam://status", json!({ "state": state, "text": text }));
 }
 
 async fn run(
@@ -99,20 +99,20 @@ fn handle(app: &AppHandle, tx: &Sender, raw: &str) {
     match msg {
         ServerMsg::Status { state, text } => emit_status(app, &state, text.as_deref()),
         ServerMsg::Heard { text, is_final } => {
-            let _ = app.emit("sangam://heard", json!({ "text": text, "final": is_final }));
+            let _ = app.emit("kartam://heard", json!({ "text": text, "final": is_final }));
         }
         ServerMsg::Say { text, clip } => {
-            let _ = app.emit("sangam://say", json!({ "text": text, "clip": clip }));
+            let _ = app.emit("kartam://say", json!({ "text": text, "clip": clip }));
         }
         ServerMsg::Done { text, ok, route } => {
             log::info!("done ok={ok} route={route}");
-            let _ = app.emit("sangam://say", json!({ "text": text }));
+            let _ = app.emit("kartam://say", json!({ "text": text }));
         }
         ServerMsg::Action { action_id, action } => {
             if action.tool == Tool::AskUser {
                 // The answer comes back as speech (a new transcript) or a Yes/No button.
                 let _ = app.emit(
-                    "sangam://ask",
+                    "kartam://ask",
                     json!({
                         "question": action.str_arg("question").unwrap_or_default(),
                         "kind": action.str_arg("kind").unwrap_or("free"),

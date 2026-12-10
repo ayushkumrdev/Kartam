@@ -63,7 +63,7 @@ class Hello(BaseModel):
     protocol: int = PROTOCOL_VERSION
     client_version: str
     os: str = "windows"
-    reply_language: str = "hi"  # language Sangam speaks back in
+    reply_language: str = "hi"  # language Kartam speaks back in
 
 
 class AudioStart(BaseModel):

@@ -1,4 +1,4 @@
-# Sangam tech stack
+# Kartam tech stack
 
 Decisions for v1 (Windows desktop, Hindi + English + mixed speech). Each choice is picked for
 three things, in this order: **latency**, **reliability**, **cost**.
@@ -61,9 +61,9 @@ observation (did it work, what is on screen now), so the server can check each s
 ## Repository layout
 
 ```
-sangam/
+kartam/
 ├ docs/            STACK.md, PROTOCOL.md
-├ server/          Python package sangam_server (gateway, matcher, router, planner, safety)
+├ server/          Python package kartam_server (gateway, matcher, router, planner, safety)
 ├ desktop/         Tauri app: src/ (Svelte overlay), src-tauri/ (Rust core and tools)
 └ .github/workflows/
 ```

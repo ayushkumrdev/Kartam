@@ -1,5 +1,5 @@
 //! The overlay window: bottom-centre, always on top, and never steals focus, so every key
-//! Sangam presses lands in the user's app, not in Sangam.
+//! Kartam presses lands in the user's app, not in Kartam.
 
 use tauri::{PhysicalPosition, WebviewWindow};
 

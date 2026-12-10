@@ -58,7 +58,7 @@ pub fn start(sink: UnboundedSender<Vec<u8>>) -> Result<Recording> {
     let (ready_tx, ready_rx) = std_mpsc::channel::<Result<()>>();
 
     // cpal streams are not Send on every platform, so the stream lives on its own thread.
-    thread::Builder::new().name("sangam-mic".into()).spawn(move || {
+    thread::Builder::new().name("kartam-mic".into()).spawn(move || {
         let run = || -> Result<cpal::Stream> {
             let device = cpal::default_host()
                 .default_input_device()

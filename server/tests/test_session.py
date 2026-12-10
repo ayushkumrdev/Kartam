@@ -1,8 +1,8 @@
 import asyncio
 
-from sangam_server.asr import NoAsr
-from sangam_server.planner import NullPlanner
-from sangam_server.protocol import (
+from kartam_server.asr import NoAsr
+from kartam_server.planner import NullPlanner
+from kartam_server.protocol import (
     ActionMsg,
     Done,
     Observation,
@@ -10,7 +10,7 @@ from sangam_server.protocol import (
     Transcript,
     UserReply,
 )
-from sangam_server.session import Session
+from kartam_server.session import Session
 
 
 class FakeDesktop:

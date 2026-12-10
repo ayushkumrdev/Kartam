@@ -1,4 +1,4 @@
-# Sangam
+# Kartam
 
 Use your Windows computer by speaking, in your own language.
 Say *"youtube pe kesariya chalao"*, *"व्हाट्सएप खोलो"* or *"volume up by 20"*, and it happens.
@@ -47,20 +47,20 @@ Each command takes the cheapest route that works. Anything that can't be undone
 ```bash
 cd server
 uv sync
-uv run uvicorn sangam_server.app:app --host 0.0.0.0 --port 8765
+uv run uvicorn kartam_server.app:app --host 0.0.0.0 --port 8765
 # Optional, once hosted:
-#   SANGAM_ASR_URL=http://gpu-node:8001  SANGAM_PLANNER_URL=http://gpu-node:8000
+#   KARTAM_ASR_URL=http://gpu-node:8001  KARTAM_PLANNER_URL=http://gpu-node:8000
 ```
 
 **Desktop**: every push builds a Windows installer in GitHub Actions
-(Actions → *desktop* → latest run → Artifacts → `sangam-windows`). Install it, then:
+(Actions → *desktop* → latest run → Artifacts → `kartam-windows`). Install it, then:
 
 | Key | Does |
 |---|---|
 | `Ctrl + Shift + Space` | Start listening; press again to send |
 | `Ctrl + Shift + K` | Type a command instead (useful before speech recognition is hosted) |
 
-Point it at your server with the `SANGAM_SERVER` environment variable
+Point it at your server with the `KARTAM_SERVER` environment variable
 (default `ws://127.0.0.1:8765/v1/session`).
 
 **Tests**

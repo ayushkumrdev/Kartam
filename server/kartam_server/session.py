@@ -112,7 +112,7 @@ class Session:
 
     async def on_command(self, text: str) -> None:
         m = match(text)
-        # While Sangam is waiting for an answer, what the user says IS the answer,
+        # While Kartam is waiting for an answer, what the user says IS the answer,
         # unless it is "stop".
         if self.asking_id and not (m and m.intent == "stop"):
             fut = self.pending.get(self.asking_id)

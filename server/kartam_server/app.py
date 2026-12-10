@@ -1,6 +1,6 @@
 """Gateway: one WebSocket per desktop session.
 
-Run:  uv run uvicorn sangam_server.app:app --host 0.0.0.0 --port 8765
+Run:  uv run uvicorn kartam_server.app:app --host 0.0.0.0 --port 8765
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from .protocol import client_message
 from .session import Session
 
 log = structlog.get_logger()
-app = FastAPI(title="Sangam gateway", version=__version__)
+app = FastAPI(title="Kartam gateway", version=__version__)
 
 asr = (OpenAICompatibleAsr(settings.asr_url, settings.asr_model, settings.asr_api_key)
        if settings.asr_url else NoAsr())

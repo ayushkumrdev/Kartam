@@ -1,4 +1,4 @@
-//! Wire protocol. Mirrors `server/sangam_server/protocol.py`; keep the two in step.
+//! Wire protocol. Mirrors `server/kartam_server/protocol.py`; keep the two in step.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};

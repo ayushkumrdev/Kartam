@@ -67,7 +67,7 @@ pub fn open_app(name: &str) -> Outcome {
     Outcome::ok()
 }
 
-/// Names only: no paths, no scripts, no shells. A web page can never talk Sangam into
+/// Names only: no paths, no scripts, no shells. A web page can never talk Kartam into
 /// running a file it downloaded.
 fn safe_launch_name(name: &str) -> bool {
     const BLOCKED: &[&str] = &[

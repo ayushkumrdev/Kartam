@@ -1,4 +1,4 @@
-//! The action layer: the only things Sangam ever does on the desktop.
+//! The action layer: the only things Kartam ever does on the desktop.
 //!
 //! Every tool is blocking and short; the client runs them on a blocking thread and reports
 //! an `Outcome` (plus a summary of the foreground window) back to the server.
@@ -46,6 +46,6 @@ pub fn execute(action: &Action) -> Outcome {
     #[cfg(not(windows))]
     {
         let _ = (action, Tool::Done);
-        Outcome::fail("Sangam's desktop actions run on Windows only")
+        Outcome::fail("Kartam's desktop actions run on Windows only")
     }
 }

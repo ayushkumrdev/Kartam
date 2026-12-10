@@ -14,7 +14,7 @@ import httpx
 
 from .protocol import Action, ScreenSummary, Tool
 
-SYSTEM_PROMPT = """You are Sangam's planner. You operate a Windows desktop for a user who \
+SYSTEM_PROMPT = """You are Kartam's planner. You operate a Windows desktop for a user who \
 speaks Hindi, English or a mix, and who may be blind, low-vision or unable to use a mouse.
 
 Reply with exactly one JSON action: the single next step toward the user's command.

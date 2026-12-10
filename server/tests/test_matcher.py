@@ -1,8 +1,8 @@
 import pytest
 
-from sangam_server.matcher import match, normalize
-from sangam_server.plans import build
-from sangam_server.protocol import Tool
+from kartam_server.matcher import match, normalize
+from kartam_server.plans import build
+from kartam_server.protocol import Tool
 
 CASES = [
     # English
@@ -28,7 +28,7 @@ CASES = [
     ("click Submit", "click", {"target": "submit"}),
     ("type hello world", "type_text", {"t": "hello world"}),
     ("stop", "stop", {}),
-    ("Hey Sangam, please open Notepad", "open_app", {"app": "notepad"}),
+    ("Hey Kartam, please open Notepad", "open_app", {"app": "notepad"}),
     # Hinglish (Roman)
     ("ruko", "stop", {}),
     ("gaana roko", "media_play_pause", {}),
@@ -73,7 +73,7 @@ def test_unknown_goes_to_planner():
 
 
 def test_normalize_strips_fillers_and_punctuation():
-    assert normalize("  Hey Sangam, PLEASE open Chrome!! ") == "open chrome"
+    assert normalize("  Hey Kartam, PLEASE open Chrome!! ") == "open chrome"
 
 
 def test_every_case_builds_a_plan():

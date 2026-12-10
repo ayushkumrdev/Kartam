@@ -43,7 +43,7 @@
 
   onMount(() => {
     const offs = [
-      listen<StatusEvent>("sangam://status", ({ payload }) => {
+      listen<StatusEvent>("kartam://status", ({ payload }) => {
         const prev = phase;
         phase = payload.state;
         if (payload.text) line = payload.text;
@@ -65,24 +65,24 @@
         }
         if (phase === "idle") ask = null;
       }),
-      listen<HeardEvent>("sangam://heard", ({ payload }) => {
+      listen<HeardEvent>("kartam://heard", ({ payload }) => {
         heard = payload.text;
         if (payload.final) earcon.heard();
       }),
-      listen<SayEvent>("sangam://say", ({ payload }) => {
+      listen<SayEvent>("kartam://say", ({ payload }) => {
         if (payload.clip === "rate_slower") slower();
         if (payload.text) {
           line = payload.text;
           speak(payload.text);
         }
       }),
-      listen<AskEvent>("sangam://ask", ({ payload }) => {
+      listen<AskEvent>("kartam://ask", ({ payload }) => {
         ask = payload;
         line = payload.question;
         earcon.ask();
         speak(payload.question);
       }),
-      listen("sangam://typing", async () => {
+      listen("kartam://typing", async () => {
         typing = true;
         await tick();
         input?.focus();
@@ -116,7 +116,7 @@
     data-state={phase}
     role="status"
     aria-live="polite"
-    aria-label="Sangam"
+    aria-label="Kartam"
   >
     <div class="orb" aria-hidden="true">
       <span class="ring"></span>

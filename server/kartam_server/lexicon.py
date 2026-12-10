@@ -1,4 +1,4 @@
-"""Words Sangam needs to know without a model: app names, numbers, filler words, replies."""
+"""Words Kartam needs to know without a model: app names, numbers, filler words, replies."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def find_app(spoken: str) -> App | None:
 
 # Words people add that change nothing. Stripped from both ends of a command.
 FILLERS: tuple[str, ...] = (
-    "hey sangam", "ok sangam", "sangam", "संगम", "please", "plz", "pls", "kindly", "zara", "jara",
+    "hey kartam", "ok kartam", "kartam", "कर्तम", "please", "plz", "pls", "kindly", "zara", "jara",
     "ज़रा", "जरा", "कृपया", "na", "ना", "yaar", "यार", "now", "abhi", "अभी", "jaldi", "toh", "to",
     "can you", "could you", "will you",
 )

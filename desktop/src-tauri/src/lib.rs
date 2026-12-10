@@ -1,4 +1,4 @@
-//! Sangam desktop: overlay, microphone, hotkeys and the action layer.
+//! Kartam desktop: overlay, microphone, hotkeys and the action layer.
 
 // The action layer is Windows-only; on other hosts (CI lint) parts of it are unused.
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -17,7 +17,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 use client::Out;
 use protocol::ClientMsg;
 
-/// Default gateway for development. Set SANGAM_SERVER to point at the GPU cluster.
+/// Default gateway for development. Set KARTAM_SERVER to point at the GPU cluster.
 const DEFAULT_SERVER: &str = "ws://127.0.0.1:8765/v1/session";
 
 struct Core {
@@ -56,7 +56,7 @@ impl Core {
                 log::error!("microphone: {e}");
                 let _ = self.tx.send(Out::Json(ClientMsg::AudioEnd));
                 let _ = app.emit(
-                    "sangam://status",
+                    "kartam://status",
                     serde_json::json!({"state": "error", "text": "माइक नहीं मिला · No microphone"}),
                 );
             }
@@ -101,15 +101,15 @@ pub fn run() {
                     } else if shortcut == &type_key {
                         if let Some(win) = app.get_webview_window("overlay") {
                             overlay::begin_typing(&win);
-                            let _ = app.emit("sangam://typing", ());
+                            let _ = app.emit("kartam://typing", ());
                         }
                     }
                 })
                 .build(),
         )
         .setup(move |app| {
-            let url = std::env::var("SANGAM_SERVER").unwrap_or_else(|_| DEFAULT_SERVER.into());
-            let lang = std::env::var("SANGAM_LANGUAGE").unwrap_or_else(|_| "hi".into());
+            let url = std::env::var("KARTAM_SERVER").unwrap_or_else(|_| DEFAULT_SERVER.into());
+            let lang = std::env::var("KARTAM_LANGUAGE").unwrap_or_else(|_| "hi".into());
             let tx = client::spawn(app.handle().clone(), url, lang);
             app.manage(Core { tx, recording: Mutex::new(None) });
 
@@ -125,5 +125,5 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![send_text, cancel, end_typing])
         .run(tauri::generate_context!())
-        .expect("error while running Sangam");
+        .expect("error while running Kartam");
 }

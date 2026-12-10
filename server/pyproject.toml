@@ -1,7 +1,7 @@
 [project]
-name = "sangam-server"
+name = "kartam-server"
 version = "0.1.0"
-description = "Sangam gateway: command matcher, router, planner and safety checks"
+description = "Kartam gateway: command matcher, router, planner and safety checks"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
@@ -21,7 +21,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["sangam_server"]
+packages = ["kartam_server"]
 
 [tool.ruff]
 line-length = 100
