@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Overlay window: listen to Sangam events and call Sangam commands only",
+  "windows": ["overlay"],
+  "permissions": ["core:event:default", "core:default"]
+}

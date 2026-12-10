@@ -1,0 +1,144 @@
+//! Wire protocol. Mirrors `server/sangam_server/protocol.py`; keep the two in step.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+pub const PROTOCOL_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tool {
+    OpenApp,
+    FocusApp,
+    OpenUrl,
+    PressKeys,
+    Click,
+    TypeText,
+    Scroll,
+    Drag,
+    ReadScreen,
+    WaitFor,
+    AskUser,
+    Done,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Target {
+    pub name: Option<String>,
+    pub name_contains: Option<String>,
+    pub role: Option<String>,
+    pub automation_id: Option<String>,
+    #[serde(default)]
+    pub index: usize,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Action {
+    pub tool: Tool,
+    #[serde(default)]
+    pub args: Map<String, Value>,
+    pub say: Option<String>,
+    #[serde(default)]
+    pub needs_confirmation: bool,
+}
+
+impl Action {
+    pub fn str_arg(&self, key: &str) -> Option<&str> {
+        self.args.get(key).and_then(Value::as_str)
+    }
+    pub fn int_arg(&self, key: &str, default: i64) -> i64 {
+        self.args.get(key).and_then(Value::as_i64).unwrap_or(default)
+    }
+    pub fn target_arg(&self, key: &str) -> Option<Target> {
+        self.args.get(key).and_then(|v| serde_json::from_value(v.clone()).ok())
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ScreenSummary {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+// ── Client → server ──────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ClientMsg {
+    Hello { protocol: u32, client_version: String, os: String, reply_language: String },
+    AudioStart { codec: String, sample_rate: u32 },
+    AudioEnd,
+    Transcript { text: String },
+    Observation {
+        action_id: String,
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        screen: Option<ScreenSummary>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        data: Option<Value>,
+    },
+    Cancel,
+}
+
+// ── Server → client ──────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ServerMsg {
+    Status { state: String, text: Option<String> },
+    Heard { text: String, #[serde(rename = "final")] is_final: bool },
+    Action { action_id: String, action: Action },
+    Say { text: String, clip: Option<String> },
+    Done { ok: bool, text: String, route: String },
+}
+
+/// What a tool returns to the server.
+#[derive(Debug, Default)]
+pub struct Outcome {
+    pub ok: bool,
+    pub error: Option<String>,
+    pub screen: Option<ScreenSummary>,
+    pub data: Option<Value>,
+}
+
+impl Outcome {
+    pub fn ok() -> Self {
+        Self { ok: true, ..Default::default() }
+    }
+    pub fn fail(msg: impl Into<String>) -> Self {
+        Self { ok: false, error: Some(msg.into()), ..Default::default() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_server_action() {
+        let raw = r#"{"type":"action","action_id":"a1","action":{"tool":"press_keys",
+            "args":{"keys":["ctrl","t"],"repeat":1},"needs_confirmation":false}}"#;
+        match serde_json::from_str::<ServerMsg>(raw).unwrap() {
+            ServerMsg::Action { action, .. } => assert_eq!(action.tool, Tool::PressKeys),
+            _ => panic!("wrong variant"),
+        }
+    }
+
+    #[test]
+    fn serialises_observation() {
+        let m = ClientMsg::Observation {
+            action_id: "a1".into(), ok: true, error: None, screen: None, data: None,
+        };
+        assert_eq!(serde_json::to_string(&m).unwrap(),
+                   r#"{"type":"observation","action_id":"a1","ok":true}"#);
+    }
+}

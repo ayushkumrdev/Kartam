@@ -1,0 +1,18 @@
+# Rust / Tauri
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+# Node
+node_modules/
+desktop/dist/
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+# Local config and secrets
+.env
+*.local
+# OS
+.DS_Store
+Thumbs.db

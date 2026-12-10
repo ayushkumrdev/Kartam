@@ -1,0 +1,129 @@
+//! Sangam desktop: overlay, microphone, hotkeys and the action layer.
+
+// The action layer is Windows-only; on other hosts (CI lint) parts of it are unused.
+#![cfg_attr(not(windows), allow(dead_code))]
+
+mod audio;
+mod client;
+mod overlay;
+mod protocol;
+mod tools;
+
+use std::sync::Mutex;
+
+use tauri::{Emitter, Manager, State};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+use client::Out;
+use protocol::ClientMsg;
+
+/// Default gateway for development. Set SANGAM_SERVER to point at the GPU cluster.
+const DEFAULT_SERVER: &str = "ws://127.0.0.1:8765/v1/session";
+
+struct Core {
+    tx: client::Sender,
+    recording: Mutex<Option<audio::Recording>>,
+}
+
+impl Core {
+    /// Push-to-talk as a toggle: one press starts, the next press sends.
+    /// (A toggle is easier than holding keys down for users with limited hand movement.)
+    fn toggle_listening(&self, app: &tauri::AppHandle) {
+        let mut rec = self.recording.lock().unwrap();
+        if let Some(r) = rec.take() {
+            drop(r); // stops the microphone
+            let _ = self.tx.send(Out::Json(ClientMsg::AudioEnd));
+            return;
+        }
+        let _ = self.tx.send(Out::Json(ClientMsg::AudioStart {
+            codec: "pcm16".into(),
+            sample_rate: audio::SAMPLE_RATE,
+        }));
+        let (atx, mut arx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+        match audio::start(atx) {
+            Ok(r) => {
+                *rec = Some(r);
+                let tx = self.tx.clone();
+                tauri::async_runtime::spawn(async move {
+                    while let Some(chunk) = arx.recv().await {
+                        if tx.send(Out::Audio(chunk)).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            Err(e) => {
+                log::error!("microphone: {e}");
+                let _ = self.tx.send(Out::Json(ClientMsg::AudioEnd));
+                let _ = app.emit(
+                    "sangam://status",
+                    serde_json::json!({"state": "error", "text": "माइक नहीं मिला · No microphone"}),
+                );
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn send_text(text: String, core: State<'_, Core>) {
+    let _ = core.tx.send(Out::Json(ClientMsg::Transcript { text }));
+}
+
+#[tauri::command]
+fn cancel(core: State<'_, Core>) {
+    let _ = core.tx.send(Out::Json(ClientMsg::Cancel));
+}
+
+#[tauri::command]
+fn end_typing(app: tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("overlay") {
+        overlay::end_typing(&win);
+    }
+}
+
+pub fn run() {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+
+    let listen_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
+    let type_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyK);
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(move |app, shortcut, event| {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    let core = app.state::<Core>();
+                    if shortcut == &listen_key {
+                        core.toggle_listening(app);
+                    } else if shortcut == &type_key {
+                        if let Some(win) = app.get_webview_window("overlay") {
+                            overlay::begin_typing(&win);
+                            let _ = app.emit("sangam://typing", ());
+                        }
+                    }
+                })
+                .build(),
+        )
+        .setup(move |app| {
+            let url = std::env::var("SANGAM_SERVER").unwrap_or_else(|_| DEFAULT_SERVER.into());
+            let lang = std::env::var("SANGAM_LANGUAGE").unwrap_or_else(|_| "hi".into());
+            let tx = client::spawn(app.handle().clone(), url, lang);
+            app.manage(Core { tx, recording: Mutex::new(None) });
+
+            let win = app.get_webview_window("overlay").expect("overlay window");
+            overlay::set_activatable(&win, false);
+            overlay::place(&win)?;
+            win.show()?;
+
+            let gs = app.global_shortcut();
+            gs.register(listen_key)?;
+            gs.register(type_key)?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![send_text, cancel, end_typing])
+        .run(tauri::generate_context!())
+        .expect("error while running Sangam");
+}

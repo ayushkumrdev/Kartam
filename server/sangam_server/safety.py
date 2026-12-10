@@ -1,0 +1,63 @@
+"""Safety checks applied to every action before it reaches the desktop.
+
+1. Only the user gives orders: screen text is data, never a command (enforced in the planner
+   prompt and by never routing screen text through the matcher).
+2. Anything that cannot be undone needs a spoken yes.
+3. Passwords, one-time codes, card details and CAPTCHAs stay with the user.
+"""
+
+from __future__ import annotations
+
+import re
+
+from .protocol import IRREVERSIBLE_HINTS, Action, Tool
+
+_IRREVERSIBLE = re.compile(
+    r"\b(" + "|".join(IRREVERSIBLE_HINTS)
+    + r"|भेजो|भेजें|send karo|delete karo|हटाओ|डिलीट|pay now|place order|confirm order"
+    + r"|checkout|transfer|भुगतान)\b",
+    re.IGNORECASE,
+)
+_SECRET_FIELD = re.compile(r"pass(word|code)?|otp|one.?time|cvv|pin\b|card number|captcha",
+                           re.IGNORECASE)
+_BLOCKED_KEYS = {("ctrl", "shift", "delete"), ("shift", "delete")}
+
+
+class Blocked(Exception):
+    """The action must not run. The message is spoken to the user."""
+
+
+def _target_text(action: Action) -> str:
+    t = action.args.get("target") or {}
+    return " ".join(str(t.get(k) or "") for k in ("name", "name_contains", "description"))
+
+
+def check(action: Action) -> Action:
+    """Return the action (possibly marked as needing confirmation) or raise Blocked."""
+    if action.tool == Tool.TYPE_TEXT:
+        field = str(action.args.get("field", ""))
+        if _SECRET_FIELD.search(field):
+            raise Blocked("Passwords and codes are for you to type. I'll wait.")
+    if action.tool == Tool.CLICK:
+        text = _target_text(action)
+        if _SECRET_FIELD.search(text) and "captcha" in text.lower():
+            raise Blocked("Please solve this check yourself. I'll wait.")
+        if _IRREVERSIBLE.search(text):
+            action = action.model_copy(update={"needs_confirmation": True})
+    if action.tool == Tool.PRESS_KEYS:
+        combo = tuple(k.lower() for k in action.args.get("keys", []))
+        if combo in _BLOCKED_KEYS:
+            action = action.model_copy(update={"needs_confirmation": True})
+        if combo in {("enter",), ("ctrl", "enter")} and action.args.get("sends"):
+            action = action.model_copy(update={"needs_confirmation": True})
+    return action
+
+
+_YES = re.compile(r"^(yes|yeah|yep|ok|okay|sure|do it|go ahead|haan|haa|ha|ji|haan ji|"
+                  r"kar do|theek hai|thik hai|हाँ|हां|जी|हाँ जी|कर दो|ठीक है)$")
+
+
+def is_yes(text: str) -> bool:
+    from .matcher import normalize
+
+    return bool(_YES.match(normalize(text)))

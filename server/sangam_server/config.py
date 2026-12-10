@@ -1,0 +1,25 @@
+from __future__ import annotations
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Read from environment variables prefixed SANGAM_ (e.g. SANGAM_PLANNER_URL)."""
+
+    model_config = SettingsConfigDict(env_prefix="SANGAM_", env_file=".env", extra="ignore")
+
+    host: str = "0.0.0.0"
+    port: int = 8765
+    auth_token: str | None = None  # required in production; clients send it as ?token=
+
+    planner_url: str | None = None  # e.g. http://gpu-node-1:8000 (vLLM serving Param2)
+    planner_model: str = "param2-17b"
+    asr_url: str | None = None  # e.g. http://gpu-node-2:8001
+    asr_model: str = "whisper-large-v3-turbo"
+
+    action_timeout_s: float = 10.0
+    confirm_timeout_s: float = 20.0
+    max_planner_steps: int = 15
+
+
+settings = Settings()
