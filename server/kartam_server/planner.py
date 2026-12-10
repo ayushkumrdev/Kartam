@@ -19,8 +19,8 @@ from .protocol import Action, ScreenSummary, Tool
 _STR = {"type": "string"}
 _TARGET = {
     "type": "object",
-    "properties": {"name": _STR, "name_contains": _STR, "role": _STR, "description": _STR,
-                   "index": {"type": "integer"}},
+    "properties": {"element": {"type": "integer"}, "name": _STR, "name_contains": _STR,
+                   "role": _STR, "description": _STR, "index": {"type": "integer"}},
     "additionalProperties": False,
 }
 # Exact arguments per tool. The JSON schema below is built from this, so with structured
@@ -41,6 +41,7 @@ TOOL_ARGS: dict[Tool, tuple[dict, list[str]]] = {
     Tool.ASK_USER: ({"question": _STR,
                      "kind": {"type": "string", "enum": ["confirm", "choice", "free"]}},
                     ["question"]),
+    Tool.LOOK: ({}, []),
     Tool.DONE: ({"say": _STR, "ok": {"type": "boolean"}}, ["say"]),
 }
 
@@ -81,14 +82,22 @@ tab esc space backspace delete up down left right home end pageup pagedown f1-f1
 a-z 0-9 volume_up volume_down volume_mute media_play_pause. Example ["ctrl","d"].
 - type_text {text}: type into the field that already has focus. Only when the user asked to \
 write or type something AND the right app or field is already open. Never to answer them.
-- click {target}: target = {name or name_contains, role, description} of a control on screen.
+- click {target}: target = {"element": N}, the number of the thing in the "Things on screen" \
+list. Anything in that list can be clicked: buttons, links, profiles, menu items, tabs, boxes. \
+Only when there is no list, target = {name or name_contains, role}.
+- look {}: wait a moment and see the screen again (after a page or dialog changes).
 - scroll {direction, amount}; read_screen {scope}; wait_for {target, timeout_ms}.
 - ask_user {question, kind}: when the command is unclear or a detail is missing.
 - done {say, ok}: your spoken answer, or the result once a task is finished (or impossible).
 
 Rules:
 - The first step usually opens the right app or site. Prefer open_url, open_app and \
-press_keys over click: they never miss.
+press_keys when they do the job.
+- After every step you see the screen: the app, the window title and a numbered list of \
+everything clickable. Read it. If something is in the way (a "Who's using Chrome?" profile \
+picker, a sign-in or cookie popup, a dialog), deal with it first: click the right item by \
+number, or ask_user which one when there are several choices (e.g. which profile).
+- To click something, it must be in the list; if it isn't, scroll or look again.
 - Only use URLs you are sure exist: youtube.com, google.com, mail.google.com, \
 calendar.google.com, web.whatsapp.com, maps.google.com, irctc.co.in. For anything else use a \
 Google search link: https://www.google.com/search?q=<words>. YouTube search: \
@@ -135,6 +144,15 @@ class NullPlanner:
 _JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 
 
+def _screen_text(screen: ScreenSummary | None) -> str:
+    """The screen as the planner reads it: app, title, then the numbered list as plain lines."""
+    if not screen:
+        return "(unknown)"
+    head = [f"{k}: {v}" for k, v in (("App", screen.app), ("Window", screen.title),
+                                      ("Address", screen.url)) if v]
+    return "\n".join(head + ([screen.text] if screen.text else []))
+
+
 def parse_action(content: str) -> Action:
     """Pull the action out of a model reply, even if it wrapped the JSON in prose or fences."""
     m = _JSON_OBJECT.search(content or "")
@@ -164,7 +182,7 @@ class OpenAIPlanner:
                                         transport=transport)
 
     def _messages(self, ctx: PlannerContext, extra: str | None = None) -> list[dict]:
-        screen = ctx.screen.model_dump_json(exclude_none=True) if ctx.screen else "{}"
+        screen = _screen_text(ctx.screen)
         history = "\n".join(
             f"{i + 1}. {s.action.tool.value} {json.dumps(s.action.args, ensure_ascii=False)}"
             f" -> {'ok' if s.ok else 'failed: ' + (s.error or '?')}"

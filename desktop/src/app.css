@@ -369,3 +369,23 @@ button:focus-visible {
   background: #2b2d3b;
   color: var(--text);
 }
+
+/* ── Stop: always one obvious target while Kartam is busy ─────────────────────────── */
+
+.stop {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 16px;
+  background: color-mix(in srgb, var(--red) 16%, #1b1c26);
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  color: #ffd9dd;
+}
+.stop .square {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--red);
+}

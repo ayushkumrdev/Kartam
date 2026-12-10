@@ -86,6 +86,12 @@ impl Core {
         }
     }
 
+    /// Kill switch: stop listening (sending nothing), stop every action, here and on the server.
+    fn kill(&self) {
+        self.end_listening(audio::Endpoint::NoSpeech);
+        self.rt.kill();
+    }
+
     fn end_listening(&self, end: audio::Endpoint) {
         let Some(r) = self.recording.lock().unwrap_or_else(|e| e.into_inner()).take() else {
             return; // already ended (hotkey and silence can race)
@@ -110,7 +116,7 @@ fn send_text(text: String, core: State<'_, Core>) {
 
 #[tauri::command]
 fn cancel(core: State<'_, Core>) {
-    core.rt.stop();
+    core.kill();
 }
 
 /// After Kartam has spoken an answer or a question, listen for the reply: a conversation,
@@ -131,13 +137,11 @@ fn current_status(core: State<'_, Core>) -> serde_json::Value {
     core.rt.current_status()
 }
 
-/// The overlay lets clicks through to the apps underneath, except while it shows something
-/// to click (the typing box, Yes/No buttons).
+/// The dock's rectangle in physical pixels (x, y, width, height), or none when hidden.
+/// Clicks over it reach the overlay; clicks anywhere else go to the apps underneath.
 #[tauri::command]
-fn set_interactive(interactive: bool, app: tauri::AppHandle) {
-    if let Some(win) = app.get_webview_window("overlay") {
-        let _ = win.set_ignore_cursor_events(!interactive);
-    }
+fn set_hit_rect(rect: Option<(i32, i32, i32, i32)>) {
+    overlay::set_hit_rect(rect);
 }
 
 #[tauri::command]
@@ -152,6 +156,8 @@ pub fn run() {
 
     let listen_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
     let type_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyK);
+    // The kill switch: works from any app, at any moment.
+    let kill_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyX);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
@@ -162,7 +168,9 @@ pub fn run() {
                         return;
                     }
                     let core = app.state::<Core>();
-                    if shortcut == &listen_key {
+                    if shortcut == &kill_key {
+                        core.kill();
+                    } else if shortcut == &listen_key {
                         core.toggle_listening(app);
                     } else if shortcut == &type_key {
                         if let Some(win) = app.get_webview_window("overlay") {
@@ -189,10 +197,15 @@ pub fn run() {
             win.show()?;
             // Transparent pixels would otherwise swallow every click over the overlay's area.
             win.set_ignore_cursor_events(true)?;
+            overlay::start_hit_testing(win.clone());
 
             let gs = app.global_shortcut();
             gs.register(listen_key)?;
             gs.register(type_key)?;
+            if let Err(e) = gs.register(kill_key) {
+                // Another app owns the combo: the Stop button and "stop" still work.
+                log::warn!("kill switch hotkey unavailable: {e}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -200,7 +213,7 @@ pub fn run() {
             cancel,
             end_typing,
             current_status,
-            set_interactive,
+            set_hit_rect,
             listen_again,
             stop_listening
         ])

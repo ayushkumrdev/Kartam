@@ -31,6 +31,7 @@ class Tool(StrEnum):
     DRAG = "drag"  # args: {from: Target, to: Target}
     READ_SCREEN = "read_screen"  # args: {scope: window|focused|selection}
     WAIT_FOR = "wait_for"  # args: {target: Target, timeout_ms}
+    LOOK = "look"  # args: {}: wait a moment, then report what is on screen (numbered)
     ASK_USER = "ask_user"  # args: {question, kind: confirm|choice|free}
     DONE = "done"  # args: {say}
 
@@ -48,6 +49,7 @@ class Target(BaseModel):
     automation_id: str | None = None  # Chromium exposes HTML ids here (e.g. "video-title")
     index: int = 0  # nth match in reading order
     description: str | None = None  # free text for the vision model if the tree has no match
+    element: int | None = None  # number from the last "Things on screen" list (1-based)
 
 
 class Action(BaseModel):

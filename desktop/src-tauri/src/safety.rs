@@ -79,11 +79,15 @@ fn target_text(action: &Action) -> String {
     let Some(t) = action.args.get("target").and_then(|v| v.as_object()) else {
         return String::new();
     };
-    ["name", "name_contains", "description"]
+    let mut parts: Vec<String> = ["name", "name_contains", "description"]
         .iter()
-        .filter_map(|k| t.get(*k).and_then(|v| v.as_str()))
-        .collect::<Vec<_>>()
-        .join(" ")
+        .filter_map(|k| t.get(*k).and_then(|v| v.as_str()).map(String::from))
+        .collect();
+    // A click by number is judged by what that number is: "[4] button Pay now" needs a yes.
+    if let Some(n) = t.get("element").and_then(|v| v.as_u64()) {
+        parts.extend(crate::tools::element_label(n as usize));
+    }
+    parts.join(" ")
 }
 
 /// What the laptop thinks of an action, whoever sent it.

@@ -31,9 +31,22 @@ class Blocked(Exception):
     """The action must not run. The message is spoken to the user."""
 
 
-def _target_text(action: Action) -> str:
+def element_label(screen_text: str | None, n: object) -> str:
+    """What element number n is, from the laptop's "Things on screen" list: '[4] button "Pay"'."""
+    if not screen_text or not isinstance(n, int):
+        return ""
+    for line in screen_text.splitlines():
+        if line.startswith(f"[{n}] "):
+            return line[len(f"[{n}] "):]
+    return ""
+
+
+def _target_text(action: Action, screen_text: str | None = None) -> str:
     t = action.args.get("target") or {}
-    return " ".join(str(t.get(k) or "") for k in ("name", "name_contains", "description"))
+    parts = [str(t.get(k) or "") for k in ("name", "name_contains", "description")]
+    # A click by number is judged by what that number is.
+    parts.append(element_label(screen_text, t.get("element")))
+    return " ".join(parts)
 
 
 def system_combo(keys: tuple[str, ...]) -> bool:
@@ -45,14 +58,15 @@ def system_combo(keys: tuple[str, ...]) -> bool:
                 or ({"ctrl", "shift", "esc"} <= k))
 
 
-def check(action: Action) -> Action:
-    """Return the action (possibly marked as needing confirmation) or raise Blocked."""
+def check(action: Action, screen_text: str | None = None) -> Action:
+    """Return the action (possibly marked as needing confirmation) or raise Blocked.
+    `screen_text` is the laptop's last numbered list, for clicks by element number."""
     if action.tool == Tool.TYPE_TEXT:
         field = str(action.args.get("field", ""))
         if _SECRET_FIELD.search(field):
             raise Blocked("Passwords and codes are for you to type. I'll wait.")
     if action.tool == Tool.CLICK:
-        text = _target_text(action)
+        text = _target_text(action, screen_text)
         if _SECRET_FIELD.search(text) and "captcha" in text.lower():
             raise Blocked("Please solve this check yourself. I'll wait.")
         if _IRREVERSIBLE.search(text):

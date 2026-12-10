@@ -132,12 +132,38 @@ pub fn type_text(text: &str) -> Outcome {
             });
         }
     }
-    // Send in small batches so slow apps don't drop characters.
+    // Send in small batches so slow apps don't drop characters, and so the kill switch can
+    // cut a long text off part-way.
     for chunk in inputs.chunks(64) {
+        if super::halted() {
+            return Outcome::fail("stopped");
+        }
         if !send(chunk) {
             return Outcome::fail("the keyboard input was blocked");
         }
         sleep(Duration::from_millis(5));
     }
     Outcome::ok()
+}
+
+/// Key-up for every modifier and a left-button-up: nothing stays held after the kill switch.
+pub fn release_all() {
+    let mut inputs: Vec<INPUT> = [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN]
+        .into_iter()
+        .map(|k| key_input(k, k == VK_LWIN || k == VK_RWIN, true))
+        .collect();
+    inputs.push(INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dx: 0,
+                dy: 0,
+                mouseData: 0,
+                dwFlags: MOUSEEVENTF_LEFTUP,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    });
+    send(&inputs);
 }

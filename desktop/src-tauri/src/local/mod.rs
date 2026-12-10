@@ -171,6 +171,7 @@ impl Runtime {
     // ── Commands from the user ─────────────────────────────────────────────────────────
 
     pub fn on_user_text(self: &Arc<Self>, text: &str, source: Source) {
+        tools::resume(); // a new command after the kill switch may act again
         let text = text.trim();
         if text.is_empty() {
             return;
@@ -243,8 +244,29 @@ impl Runtime {
         self.send(ClientMsg::Transcript { text: text.to_string() });
     }
 
+    /// The kill switch (Ctrl+Shift+X or the Stop button): stop everything at once, here and on
+    /// the server, including actions already on their way. Silent, apart from the overlay.
+    pub fn kill(&self) {
+        tools::halt();
+        self.generation.fetch_add(1, SeqCst);
+        self.running.store(0, SeqCst);
+        if self.online.load(SeqCst) {
+            self.send(ClientMsg::Cancel);
+        }
+        {
+            let mut st = self.state();
+            st.server_busy = false;
+            st.ask_kind = None;
+            st.gate.closed();
+        }
+        let _ = self.app.emit("kartam://killed", ());
+        self.emit_status("idle", None);
+        log::warn!("kill switch");
+    }
+
     /// "Stop": ends whatever is running, here and on the server.
     pub fn stop(&self) {
+        tools::halt(); // also cuts off typing or a click already under way
         self.generation.fetch_add(1, SeqCst);
         let was_local = self.running.swap(0, SeqCst) != 0;
         if self.online.load(SeqCst) {

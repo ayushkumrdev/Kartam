@@ -26,7 +26,8 @@ mod imp {
     use windows::Win32::{
         Foundation::HWND,
         UI::WindowsAndMessaging::{
-            GetForegroundWindow, GetWindowLongPtrW, SetForegroundWindow, SetWindowLongPtrW,
+            GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, SetForegroundWindow,
+            SetWindowLongPtrW,
             GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         },
     };
@@ -57,6 +58,12 @@ mod imp {
         PREVIOUS.store(h.0 as isize, Ordering::Relaxed);
     }
 
+    pub fn cursor() -> Option<(i32, i32)> {
+        let mut p = windows::Win32::Foundation::POINT::default();
+        unsafe { GetCursorPos(&mut p).ok()? };
+        Some((p.x, p.y))
+    }
+
     pub fn restore_foreground() {
         let h = PREVIOUS.swap(0, Ordering::Relaxed);
         if h != 0 {
@@ -72,6 +79,9 @@ mod imp {
     pub fn set_activatable(_: &tauri::WebviewWindow, _: bool) {}
     pub fn remember_foreground() {}
     pub fn restore_foreground() {}
+    pub fn cursor() -> Option<(i32, i32)> {
+        None
+    }
 }
 
 pub use imp::*;
@@ -87,4 +97,40 @@ pub fn begin_typing(win: &WebviewWindow) {
 pub fn end_typing(win: &WebviewWindow) {
     set_activatable(win, false);
     restore_foreground();
+}
+
+/// Where the visible dock is, in physical pixels relative to the window: (x, y, w, h).
+static HIT_RECT: std::sync::Mutex<Option<(i32, i32, i32, i32)>> = std::sync::Mutex::new(None);
+
+/// The overlay reports the dock's rectangle whenever it changes size.
+pub fn set_hit_rect(rect: Option<(i32, i32, i32, i32)>) {
+    *HIT_RECT.lock().unwrap_or_else(|e| e.into_inner()) = rect;
+}
+
+/// A transparent window either takes every click in its area or none. So: take clicks only
+/// while the pointer is over the dock itself (its Stop and Yes/No buttons); everywhere else,
+/// clicks go to the apps underneath.
+pub fn start_hit_testing(win: WebviewWindow) {
+    std::thread::Builder::new()
+        .name("kartam-hit-test".into())
+        .spawn(move || {
+            let mut last: Option<bool> = None;
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(40));
+                let inside = pointer_over_dock(&win).unwrap_or(false);
+                if last != Some(inside) {
+                    let _ = win.set_ignore_cursor_events(!inside);
+                    last = Some(inside);
+                }
+            }
+        })
+        .ok();
+}
+
+fn pointer_over_dock(win: &WebviewWindow) -> Option<bool> {
+    let (rx, ry, rw, rh) = (*HIT_RECT.lock().unwrap_or_else(|e| e.into_inner()))?;
+    let origin = win.inner_position().ok()?;
+    let (cx, cy) = imp::cursor()?;
+    let (x, y) = (cx - origin.x, cy - origin.y);
+    Some(x >= rx && y >= ry && x < rx + rw && y < ry + rh)
 }

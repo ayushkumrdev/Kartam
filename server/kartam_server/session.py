@@ -292,7 +292,7 @@ class Session:
     # ── Actions ─────────────────────────────────────────────────────────────────────────────
 
     async def _do(self, action: Action) -> Observation:
-        action = safety.check(action)
+        action = safety.check(action, self.screen.text if self.screen else None)
         if action.needs_confirmation and not await self._confirm(action):
             raise TaskFailed(phrase("cancelled", self.lang))
         if action.tool == Tool.ASK_USER:

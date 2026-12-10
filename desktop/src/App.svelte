@@ -68,10 +68,45 @@
     );
   }
 
-  // Click-through unless there is something to click or type into.
+  let dock: HTMLElement | undefined = $state();
+
+  // Busy: something can be stopped.
+  const busy = $derived(
+    speaking || ["listening", "thinking", "acting", "waiting_for_user"].includes(phase),
+  );
+
+  // Tell the app where the dock is: clicks over it reach the overlay (Stop, Yes/No), clicks
+  // anywhere else go straight to the apps underneath.
+  function reportRect() {
+    if (!dock) return;
+    const r = dock.getBoundingClientRect();
+    const k = window.devicePixelRatio || 1;
+    invoke("set_hit_rect", {
+      rect: [Math.floor(r.left * k), Math.floor(r.top * k), Math.ceil(r.width * k), Math.ceil(r.height * k)],
+    });
+  }
   $effect(() => {
-    invoke("set_interactive", { interactive: typing || ask?.kind === "confirm" });
+    if (!dock) return;
+    const ro = new ResizeObserver(reportRect);
+    ro.observe(dock);
+    return () => ro.disconnect();
   });
+
+  /** The kill switch, from the Stop button. Ctrl+Shift+X does the same from any app. */
+  async function stopAll() {
+    await invoke("cancel");
+  }
+
+  function onKilled() {
+    stopSpeaking();
+    speaking = false;
+    followUp = false;
+    ask = null;
+    phase = "idle";
+    reply = "Stopped";
+    earcon.error();
+    clearSoon(2000);
+  }
 
   onMount(() => {
     const offs = [
@@ -122,6 +157,7 @@
         earcon.ask();
         say(payload.question, true); // answer by voice, or with the buttons
       }),
+      listen("kartam://killed", onKilled),
       listen("kartam://typing", async () => {
         typing = true;
         await tick();
@@ -160,6 +196,7 @@
 
 <main class="stage">
   <section
+    bind:this={dock}
     class="dock"
     class:open
     data-state={phase}
@@ -202,6 +239,8 @@
             <span class="hint">Just pause when you're done</span>
           {:else if ask?.kind === "confirm"}
             <span class="hint">Say yes or no</span>
+          {:else if busy}
+            <span class="hint"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>X</kbd> stops everything</span>
           {/if}
         </div>
       </div>
@@ -213,8 +252,15 @@
         {:else}
           <span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd> talk</span>
           <span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>K</kbd> type</span>
+          <span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>X</kbd> stop</span>
         {/if}
       </div>
+    {/if}
+
+    {#if busy && ask?.kind !== "confirm"}
+      <button class="stop" onclick={stopAll} aria-label="Stop everything">
+        <span class="square" aria-hidden="true"></span>Stop
+      </button>
     {/if}
 
     {#if ask?.kind === "confirm"}

@@ -14,6 +14,7 @@ use windows::{
             Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED},
             Variant::{VariantClear, VARIANT, VT_BSTR, VT_I4},
         },
+        Foundation::POINT,
         UI::{Accessibility::*, WindowsAndMessaging::GetForegroundWindow},
     },
 };
@@ -176,7 +177,138 @@ fn activate(el: &IUIAutomationElement) -> bool {
     }
 }
 
+/// The control types a person can click or type into.
+const CLICKABLE: [UIA_CONTROLTYPE_ID; 12] = [
+    UIA_ButtonControlTypeId,
+    UIA_HyperlinkControlTypeId,
+    UIA_EditControlTypeId,
+    UIA_TabItemControlTypeId,
+    UIA_MenuItemControlTypeId,
+    UIA_CheckBoxControlTypeId,
+    UIA_RadioButtonControlTypeId,
+    UIA_ListItemControlTypeId,
+    UIA_ComboBoxControlTypeId,
+    UIA_TreeItemControlTypeId,
+    UIA_SplitButtonControlTypeId,
+    UIA_DataItemControlTypeId,
+];
+
+fn role_name(ct: UIA_CONTROLTYPE_ID) -> &'static str {
+    match ct {
+        UIA_ButtonControlTypeId | UIA_SplitButtonControlTypeId => "button",
+        UIA_HyperlinkControlTypeId => "link",
+        UIA_EditControlTypeId => "textbox",
+        UIA_TabItemControlTypeId => "tab",
+        UIA_MenuItemControlTypeId => "menuitem",
+        UIA_CheckBoxControlTypeId => "checkbox",
+        UIA_RadioButtonControlTypeId => "radio",
+        UIA_ListItemControlTypeId | UIA_DataItemControlTypeId => "listitem",
+        UIA_ComboBoxControlTypeId => "combobox",
+        UIA_TreeItemControlTypeId => "treeitem",
+        _ => "item",
+    }
+}
+
+/// Everything clickable that is visible in the foreground window, in reading order. One
+/// cross-process call (a cache request), so it stays fast even on big web pages.
+pub fn list_elements(max: usize) -> Vec<super::Element> {
+    let run = || -> windows::core::Result<Vec<super::Element>> {
+        let uia = automation()?;
+        unsafe {
+            let root = uia.ElementFromHandle(GetForegroundWindow())?;
+            let mut cond: IUIAutomationCondition = uia.CreatePropertyCondition(
+                UIA_ControlTypePropertyId,
+                &Var::i32(CLICKABLE[0].0).0,
+            )?;
+            for ct in &CLICKABLE[1..] {
+                let c = uia.CreatePropertyCondition(UIA_ControlTypePropertyId, &Var::i32(ct.0).0)?;
+                cond = uia.CreateOrCondition(&cond, &c)?;
+            }
+            let req = uia.CreateCacheRequest()?;
+            for p in [
+                UIA_NamePropertyId,
+                UIA_ControlTypePropertyId,
+                UIA_BoundingRectanglePropertyId,
+                UIA_IsOffscreenPropertyId,
+                UIA_IsEnabledPropertyId,
+            ] {
+                req.AddProperty(p)?;
+            }
+            let arr = root.FindAllBuildCache(TreeScope_Descendants, &cond, &req)?;
+            let mut out = Vec::new();
+            for i in 0..arr.Length()? {
+                if out.len() >= max {
+                    break;
+                }
+                let el = arr.GetElement(i)?;
+                if el.CachedIsOffscreen().map(|b| b.as_bool()).unwrap_or(true)
+                    || !el.CachedIsEnabled().map(|b| b.as_bool()).unwrap_or(true)
+                {
+                    continue;
+                }
+                let Ok(r) = el.CachedBoundingRectangle() else { continue };
+                if r.right - r.left < 2 || r.bottom - r.top < 2 {
+                    continue;
+                }
+                let ct = el.CachedControlType()?;
+                let name: String = el
+                    .CachedName()
+                    .map(|b| b.to_string())
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .take(80)
+                    .collect();
+                // A nameless button tells nobody anything; a nameless text box still matters.
+                if name.is_empty() && !matches!(ct, UIA_EditControlTypeId | UIA_ComboBoxControlTypeId) {
+                    continue;
+                }
+                out.push(super::Element {
+                    name,
+                    role: role_name(ct).to_string(),
+                    rect: (r.left, r.top, r.right, r.bottom),
+                });
+            }
+            Ok(out)
+        }
+    };
+    run().unwrap_or_else(|e| {
+        log::warn!("couldn't list the screen: {e}");
+        Vec::new()
+    })
+}
+
+/// Click element number `n` from the last list. Like a person: if the control at that spot is
+/// the one we listed, use its own action (works even when it's half covered); otherwise a
+/// real left click at its centre.
+fn click_element(n: usize) -> Outcome {
+    let Some(e) = super::element(n) else {
+        return Outcome::fail("that number isn't on the screen any more; look again");
+    };
+    let (l, t, r, b) = e.rect;
+    let (x, y) = ((l + r) / 2, (t + b) / 2);
+    if let Ok(uia) = automation() {
+        if let Ok(el) = unsafe { uia.ElementFromPoint(POINT { x, y }) } {
+            let name = unsafe { el.CurrentName() }.map(|b| b.to_string()).unwrap_or_default();
+            let same = name.split_whitespace().collect::<Vec<_>>().join(" ") == e.name;
+            if same && !e.name.is_empty() && activate(&el) {
+                return Outcome::ok();
+            }
+        }
+    }
+    if click_at(x, y) {
+        Outcome::ok()
+    } else {
+        Outcome::fail("couldn't click there")
+    }
+}
+
 pub fn click(t: &Target) -> Outcome {
+    if let Some(n) = t.element {
+        return click_element(n);
+    }
     match find(t) {
         Ok(el) if activate(&el) => Outcome::ok(),
         Ok(_) => Outcome::fail("found it but couldn't click it"),

@@ -21,6 +21,8 @@ pub enum Tool {
     Drag,
     ReadScreen,
     WaitFor,
+    /// Wait a moment, then report what is on screen (numbered), without doing anything.
+    Look,
     AskUser,
     Done,
 }
@@ -34,6 +36,9 @@ pub struct Target {
     #[serde(default)]
     pub index: usize,
     pub description: Option<String>,
+    /// Number from the last "Things on screen" list (1-based): the surest way to click.
+    #[serde(default)]
+    pub element: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
