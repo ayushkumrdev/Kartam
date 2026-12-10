@@ -55,7 +55,7 @@ model; one call before two. Every job below was measured on Mancha with real inp
 | Weather, news, scores, prices | Routed by the model; opens a Google search | Never guess live facts |
 | Plan a new task | `bharatgen-param`, thinking OFF, per-tool JSON schema | p95 ~1.1 s, 100% valid JSON, ~70% sensible first step. Thinking on: never answered. `param-17B-*` variants: same quality, slower tails |
 | "Read this page" | `bharatgen-param` summarising the UIA text (readout.py) | 0.7-0.9 s; 3-sentence spoken summary in Hindi/English. Text in, no screenshot |
-| See what UIA can't (vision fallback) | `Patram1.5-7B` | Read a screen fully in 0.4-0.7 s and located a button correctly. `Kimi-VL-A3B-Thinking` missed it and took 1.4-2.7 s (thinking can't be disabled) |
+| See what UIA can't (vision fallback) | `Patram1.5-7B` for READING only | Read a screen fully in 0.4-0.7 s. As a pointer on a real 1920x1080 screen it failed (x=0, 30-60 s): clicking uses the numbered UIA list instead (docs/SCREEN_UNDERSTANDING.md). `Kimi-VL-A3B-Thinking` missed it and took 1.4-2.7 s (thinking can't be disabled) |
 | Translate selected text | `param-translate` with an explicit "Translate to Hindi:" prefix | 0.75-0.86 s, good Hindi; strip its empty `<think>` block. Without the prefix it mixes scripts |
 | Spoken replies | Windows voices (laptop) | `sooktam2` takes ~8 s per sentence and garbled 3 of 6 test sentences: not for live replies yet |
 | Not used | gpt-oss-120b, gemma-4-31b, Qwen3.8-27B (not BharatGen); embeddings/rerank and jev-* (no job needs them yet) | Revisit embeddings for fuzzy app/plan lookup only if the alias table proves too small |

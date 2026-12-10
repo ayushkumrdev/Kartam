@@ -104,7 +104,7 @@ pub fn build(m: &Match, lang: &str) -> Option<Plan> {
             let first_video = json!({
                 "name": null, "name_contains": null, "role": "hyperlink",
                 "automation_id": "video-title", "index": 0,
-                "description": "first video in the search results",
+                "description": "first video in the search results", "element": null,
             });
             Some(Plan {
                 actions: vec![
