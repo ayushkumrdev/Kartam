@@ -8,7 +8,6 @@
     size?: number;
     mode?: "idle" | "offline" | "listening" | "thinking" | "speaking";
   } = $props();
-  const id = `k${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
 <svg
@@ -18,16 +17,9 @@
   viewBox="0 0 64 64"
   aria-hidden="true"
 >
-  <defs>
-    <linearGradient {id} x1="14" y1="12" x2="46" y2="48" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#8B7BFF" />
-      <stop offset=".55" stop-color="#C46BFF" />
-      <stop offset="1" stop-color="#FF9A4D" />
-    </linearGradient>
-  </defs>
   <g
     fill="none"
-    stroke="url(#{id})"
+    stroke="currentColor"
     stroke-linecap="round"
     stroke-linejoin="round"
     stroke-width="7.5"
@@ -45,14 +37,17 @@
     flex: none;
     overflow: visible;
   }
+  .mark {
+    color: var(--ink, #1c1c1e);
+  }
   .dot {
-    fill: #ff9a4d;
+    fill: var(--dot, #c8642e);
     transform-box: fill-box;
     transform-origin: center;
   }
   .ripple {
     fill: none;
-    stroke: #ff9a4d;
+    stroke: var(--dot, #c8642e);
     stroke-width: 3;
     opacity: 0;
     transform-box: fill-box;

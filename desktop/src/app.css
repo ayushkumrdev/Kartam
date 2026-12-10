@@ -1,21 +1,21 @@
 /* Kartam overlay: one small pill at the bottom of the screen that grows only while Kartam is
-   doing something, and a card above it for what was said. Dark glass, the logo's
-   violet → saffron gradient as the only colour, motion that tells you the state. */
+   doing something, and a card above it for what was said. Greyish white, charcoal type,
+   hairline borders, soft neutral shadows. One accent only: the saffron dot of the mark. */
 
 :root {
-  --glass: rgba(16, 16, 28, 0.82);
-  --glass-strong: rgba(18, 18, 32, 0.92);
-  --edge: rgba(255, 255, 255, 0.1);
-  --text: #f6f5fb;
-  --muted: #a9a7bd;
-  --violet: #8b7bff;
-  --magenta: #c46bff;
-  --saffron: #ff9a4d;
-  --red: #ff5f6d;
-  --brand: linear-gradient(120deg, var(--violet), var(--magenta) 55%, var(--saffron));
-  --spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+  --surface: #fbfbfa;
+  --surface-2: #ffffff;
+  --line: #e2e2de;
+  --line-strong: #cfcfca;
+  --ink: #1c1c1e;
+  --muted: #6b6b70;
+  --faint: #a1a1a6;
+  --dot: #c8642e;
+  --red: #c0392b;
+  --shadow: 0 1px 2px rgba(20, 20, 22, 0.06), 0 8px 24px -8px rgba(20, 20, 22, 0.18);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --font: "Segoe UI Variable Text", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 * {
@@ -52,114 +52,84 @@ body {
 /* ── The pill ─────────────────────────────────────────────────────────────────────── */
 
 .pill {
-  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 40px;
-  padding: 0 10px;
+  height: 38px;
+  padding: 0 8px 0 12px;
   border-radius: 999px;
-  background: var(--glass);
-  backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid var(--edge);
-  box-shadow:
-    0 10px 30px -10px rgba(0, 0, 0, 0.75),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  color: var(--ink);
   cursor: pointer;
   transition:
-    height 0.32s var(--spring),
-    padding 0.32s var(--spring),
-    gap 0.32s var(--spring),
-    opacity 0.3s ease,
-    box-shadow 0.4s ease;
-  animation: arrive 0.36s var(--spring);
+    height 0.25s var(--ease),
+    padding 0.25s var(--ease),
+    gap 0.25s var(--ease),
+    opacity 0.2s ease,
+    border-color 0.2s ease;
+  animation: arrive 0.25s var(--ease);
 }
 
-/* At rest: a small sliver with the mark, out of the way. It opens a little on hover. */
+/* At rest: a small, quiet tab with the mark. It opens a little on hover. */
 .pill.rest {
   height: 22px;
-  padding: 0 14px;
+  padding: 0 12px;
   gap: 0;
-  opacity: 0.78;
+  opacity: 0.85;
 }
 .pill.rest:hover {
-  height: 30px;
+  height: 28px;
   opacity: 1;
 }
 .pill.offline {
-  opacity: 0.45;
-}
-
-/* A thin gradient line glowing under the pill while Kartam listens or works. */
-.pill::after {
-  content: "";
-  position: absolute;
-  left: 18%;
-  right: 18%;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--brand);
-  opacity: 0;
-  filter: blur(0.5px);
-  transition: opacity 0.3s ease;
-}
-.pill[data-mode="listening"]::after,
-.pill[data-mode="thinking"]::after,
-.pill[data-mode="speaking"]::after {
-  opacity: 0.9;
+  opacity: 0.5;
 }
 .pill[data-mode="listening"] {
-  box-shadow:
-    0 10px 30px -10px rgba(0, 0, 0, 0.75),
-    0 0 24px -6px rgba(196, 107, 255, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-.pill[data-mode="thinking"]::after {
-  background-size: 200% 100%;
-  animation: sweep 1.2s linear infinite;
+  border-color: var(--line-strong);
 }
 
-/* ── Live wave (listening, speaking) ─────────────────────────────────────────────── */
+/* ── Live level (listening, speaking) ────────────────────────────────────────────── */
 
 .wave {
   display: flex;
   align-items: center;
   gap: 3px;
-  height: 18px;
+  height: 16px;
 }
 .wave i {
-  width: 3px;
+  width: 2.5px;
   height: 100%;
   border-radius: 2px;
-  background: var(--brand);
-  background-size: 100% 300%;
+  background: var(--ink);
   transform-origin: center;
-  animation: level 0.9s ease-in-out infinite;
+  animation: level 1s ease-in-out infinite;
   animation-delay: calc(var(--i) * -0.11s);
 }
 .wave i:nth-child(odd) {
-  animation-duration: 0.7s;
+  animation-duration: 0.8s;
 }
 .wave.talk i {
-  animation-duration: 0.5s;
-  opacity: 0.85;
+  background: var(--muted);
+  animation-duration: 0.55s;
 }
 
 .doing {
   max-width: 260px;
   font-size: 13px;
   font-weight: 500;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: linear-gradient(90deg, var(--muted) 30%, var(--text) 50%, var(--muted) 70%);
-  background-size: 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: shimmer 1.8s linear infinite;
+}
+.doing::after {
+  content: "";
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
+  animation: ellipsis 1.2s steps(4, end) infinite;
 }
 
 /* ── Stop: always there while something can be stopped ─────────────────────────── */
@@ -170,26 +140,26 @@ body {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 0;
-  background: rgba(255, 95, 109, 0.16);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
   cursor: pointer;
   transition:
     background 0.15s ease,
-    transform 0.15s ease;
+    border-color 0.15s ease;
 }
 .stop span {
   width: 8px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: 1.5px;
   background: var(--red);
 }
 .stop:hover {
-  background: rgba(255, 95, 109, 0.32);
-  transform: scale(1.08);
+  background: #fdf1ef;
+  border-color: #f0c9c3;
 }
 .stop:focus-visible,
 .choice:focus-visible {
-  outline: 2px solid var(--violet);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -197,14 +167,11 @@ body {
 
 .pill.typing {
   width: 380px;
-  height: 44px;
+  height: 42px;
   padding: 0 14px;
   cursor: text;
-  background: var(--glass-strong);
-  box-shadow:
-    0 10px 30px -10px rgba(0, 0, 0, 0.75),
-    0 0 0 1px rgba(139, 123, 255, 0.35),
-    0 0 26px -8px rgba(139, 123, 255, 0.6);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
 }
 .pill.typing input {
   flex: 1;
@@ -213,12 +180,12 @@ body {
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--text);
-  font: 15px var(--font);
+  color: var(--ink);
+  font: 14.5px var(--font);
   user-select: text;
 }
 .pill.typing input::placeholder {
-  color: var(--muted);
+  color: var(--faint);
 }
 
 /* ── The card: what you said, what Kartam said ───────────────────────────────────── */
@@ -228,14 +195,11 @@ body {
   max-width: 420px;
   min-width: 180px;
   padding: 12px 16px;
-  border-radius: 18px;
-  background: var(--glass-strong);
-  backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid var(--edge);
-  box-shadow:
-    0 16px 40px -14px rgba(0, 0, 0, 0.8),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  color: var(--text);
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  color: var(--ink);
 }
 .you {
   font-size: 12.5px;
@@ -248,8 +212,8 @@ body {
   margin-top: 4px;
 }
 .reply {
-  font-size: 15px;
-  line-height: 1.4;
+  font-size: 14.5px;
+  line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 4;
   line-clamp: 4;
@@ -264,54 +228,55 @@ body {
 .choice {
   flex: 1;
   height: 32px;
-  border-radius: 10px;
-  border: 1px solid var(--edge);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text);
-  font: 600 14px var(--font);
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: 600 13.5px var(--font);
   cursor: pointer;
   transition: background 0.15s ease;
 }
 .choice:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: #f3f3f1;
 }
 .choice.yes {
-  border: 0;
-  background: var(--brand);
-  color: #17121f;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #ffffff;
+}
+.choice.yes:hover {
+  background: #2c2c2f;
 }
 
-/* ── Motion ──────────────────────────────────────────────────────────────────────── */
+/* ── Motion: short and calm ──────────────────────────────────────────────────────── */
 
 @keyframes arrive {
   from {
-    transform: translateY(6px) scale(0.92);
+    transform: translateY(4px);
     opacity: 0;
   }
 }
 @keyframes level {
   0%,
   100% {
-    transform: scaleY(0.25);
+    transform: scaleY(0.3);
   }
   50% {
     transform: scaleY(1);
   }
 }
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
+@keyframes ellipsis {
+  0% {
+    content: "";
   }
-  to {
-    background-position: -100% 0;
+  25% {
+    content: ".";
   }
-}
-@keyframes sweep {
-  from {
-    background-position: 0 0;
+  50% {
+    content: "..";
   }
-  to {
-    background-position: 200% 0;
+  75% {
+    content: "...";
   }
 }
 
