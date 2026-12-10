@@ -117,19 +117,26 @@ class ParamTalker:
     async def _hedged(self, body: dict) -> httpx.Response:
         """Mancha sometimes takes 4-5 s for a reply that usually takes 0.4 s (2026-12-10).
         If the first request is slow, send a second and use whichever answers first."""
-        first = asyncio.create_task(self.client.post("/v1/chat/completions", json=body))
-        done, _ = await asyncio.wait({first}, timeout=self.hedge_after)
-        if done:
-            return first.result()
-        second = asyncio.create_task(self.client.post("/v1/chat/completions", json=body))
-        pending = {first, second}
+        def post() -> asyncio.Task:
+            return asyncio.create_task(self.client.post("/v1/chat/completions", json=body))
+
+        tasks = [post()]
         try:
+            done, _ = await asyncio.wait(tasks, timeout=self.hedge_after)
+            if done:
+                return tasks[0].result()
+            tasks.append(post())
+            pending = set(tasks)
             while pending:
                 done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
                 for t in done:
                     if not t.exception():
                         return t.result()
-            return first.result()  # both failed: raise the first error
+            return tasks[0].result()  # both failed: raise the first error
         finally:
-            for t in pending:
-                t.cancel()
+            # Also when we are cancelled (the kill switch): stop the requests still in flight
+            # and read their outcome, so no error is left unretrieved.
+            for t in tasks:
+                if not t.done():
+                    t.cancel()
+                t.add_done_callback(lambda t: t.cancelled() or t.exception())
