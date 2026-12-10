@@ -182,7 +182,7 @@ class Session:
     async def _run(self, text: str, m) -> None:
         t0 = time.perf_counter()
         plan = plans.build(m, self.lang) if m else None
-        route = plan.route if plan else "planner"
+        route = plan.route if plan else "router"  # the router picks the real route
         log.info("command", text=text, intent=m.intent if m else None, route=route)
         try:
             if not plan:
