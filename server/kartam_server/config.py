@@ -21,7 +21,9 @@ class Settings(BaseSettings):
     planner_api_key: str = "EMPTY"  # set via KARTAM_PLANNER_API_KEY; never commit it
     asr_url: str | None = None  # Mancha, same base URL
     asr_model: str = "shrutam-2.5"
-    asr_language: str | None = "hi"  # Shrutam language hint; empty to auto-detect
+    # Empty = auto-detect. shrutam-2.5 handles Hindi, Hinglish and English on auto
+    # (2026-12-10); shrutam2 wrote English in Devanagari, so don't use it for commands.
+    asr_language: str | None = None
     asr_api_key: str = "EMPTY"  # set via KARTAM_ASR_API_KEY; never commit it
     # Chosen by scripts/bench_mancha.py on 2026-12-10: Patram read and located controls on a
     # screen better and 3x faster than Kimi-VL-A3B-Thinking (whose thinking can't be disabled).

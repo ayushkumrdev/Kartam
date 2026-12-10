@@ -162,3 +162,26 @@ async def test_old_clients_still_get_server_routing():
     await d.session.on_message(AudioEnd())
     await d.session.task
     assert [a.tool for a in d.actions] == [Tool.PRESS_KEYS]
+
+
+class FakeSummarizer:
+    async def summarize(self, screen_text, lang):
+        return f"summary[{lang}]: {screen_text[:5]}"
+
+
+async def test_read_screen_is_spoken_as_a_summary():
+    sent = []
+    s = None
+
+    async def send(msg):
+        sent.append(msg)
+        if isinstance(msg, ActionMsg):
+            ans = Observation(action_id=msg.action_id, ok=True,
+                              data={"text": "Inbox Compose Settings ... 6000 chars"})
+            asyncio.get_running_loop().call_soon(lambda: asyncio.ensure_future(s.on_message(ans)))
+
+    s = Session(send, NoAsr(), NullPlanner(), action_timeout=1, summarizer=FakeSummarizer())
+    await s.on_message(Transcript(text="read this page"))
+    await s.task
+    done = [m for m in sent if isinstance(m, Done)]
+    assert done[-1].ok and done[-1].text == "summary[hi]: Inbox"

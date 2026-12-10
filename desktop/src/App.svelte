@@ -41,6 +41,11 @@
     }, 3500);
   }
 
+  // Click-through unless there is something to click or type into.
+  $effect(() => {
+    invoke("set_interactive", { interactive: typing || ask?.kind === "confirm" });
+  });
+
   onMount(() => {
     const offs = [
       listen<StatusEvent>("kartam://status", ({ payload }) => {
@@ -88,6 +93,14 @@
         input?.focus();
       }),
     ];
+    // Catch up on anything that happened before the listeners were ready (e.g. connected).
+    Promise.all(offs).then(async () => {
+      const s = await invoke<StatusEvent>("current_status");
+      if (phase === "offline") {
+        phase = s.state;
+        if (s.text) line = s.text;
+      }
+    });
     return () => offs.forEach((p) => p.then((off) => off()));
   });
 

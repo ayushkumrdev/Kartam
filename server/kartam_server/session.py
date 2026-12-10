@@ -38,6 +38,7 @@ from .protocol import (
     Transcript,
     UserReply,
 )
+from .readout import RawText, Summarizer
 
 log = structlog.get_logger()
 Send = Callable[[object], Awaitable[None]]
@@ -50,8 +51,9 @@ class TaskFailed(Exception):
 class Session:
     def __init__(self, send: Send, asr: AsrEngine, planner: Planner, *,
                  action_timeout: float = 10.0, confirm_timeout: float = 20.0,
-                 max_planner_steps: int = 15):
+                 max_planner_steps: int = 15, summarizer: Summarizer | None = None):
         self.send = send
+        self.summarizer = summarizer or RawText()
         self.asr = asr
         self.planner = planner
         self.action_timeout = action_timeout
@@ -165,9 +167,11 @@ class Session:
         log.info("command", text=text, intent=m.intent if m else None, route=route)
         try:
             if plan:
+                said = None
                 for action in plan.actions:
-                    await self._do(action)
-                said = next((a.say for a in reversed(plan.actions) if a.say), None)
+                    obs = await self._do(action)
+                    said = (obs.data or {}).get("summary") or said
+                said = said or next((a.say for a in reversed(plan.actions) if a.say), None)
                 await self._finish(True, said or phrase("done", self.lang), route)
             else:
                 await self._plan_loop(text)
@@ -190,8 +194,10 @@ class Session:
                 return
             step = Step(action)
             try:
-                await self._do(action)
+                obs = await self._do(action)
                 step.ok = True
+                if summary := (obs.data or {}).get("summary"):
+                    await self._say(summary)
             except TaskFailed as e:
                 step.ok, step.error = False, str(e)
             ctx.history.append(step)
@@ -216,7 +222,9 @@ class Session:
         if not obs.ok:
             raise TaskFailed(obs.error or "")
         if action.tool == Tool.READ_SCREEN and obs.data and obs.data.get("text"):
-            await self._say(obs.data["text"])
+            # Spoken as the command's result (see _run), not as raw accessibility text.
+            await self.send(Status(state=State.THINKING))
+            obs.data["summary"] = await self.summarizer.summarize(obs.data["text"], self.lang)
         return obs
 
     async def _confirm(self, action: Action) -> bool:

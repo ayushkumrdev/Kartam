@@ -40,6 +40,22 @@ Decisions already made:
   `param2-embedding`, `param2-rerank`, `Patram1.5-7B`, but **not** `shrutam-2.5` (403).
 - Check the live connection: `cd server && uv run python scripts/check_mancha.py [file.wav]`
 
+## Which model does which job (measured 2026-12-10, scripts/bench_mancha.py)
+
+Rule: the cheapest thing that works. No model where rules work; a text model before a vision
+model; one call before two. Every job below was measured on Mancha with real inputs.
+
+| Job | Uses | Why / measured |
+|---|---|---|
+| Common commands (media, volume, open, YouTube, search) | **No model**: rule matcher on the laptop | < 1 ms, offline-capable; an LLM here is pure overkill |
+| Speech → text | `shrutam-2.5`, language auto | ~0.3-0.4 s after key release; Hindi, Hinglish AND English right. `shrutam2` writes English in Devanagari (breaks rules); `indic-transcribe-flex`, `whisper-large-v3` 2-3x slower |
+| Plan a new task | `bharatgen-param`, thinking OFF, per-tool JSON schema | p95 ~1.1 s, 100% valid JSON, ~70% sensible first step. Thinking on: never answered. `param-17B-*` variants: same quality, slower tails |
+| "Read this page" | `bharatgen-param` summarising the UIA text (readout.py) | 0.7-0.9 s; 3-sentence spoken summary in Hindi/English. Text in, no screenshot |
+| See what UIA can't (vision fallback) | `Patram1.5-7B` | Read a screen fully in 0.4-0.7 s and located a button correctly. `Kimi-VL-A3B-Thinking` missed it and took 1.4-2.7 s (thinking can't be disabled) |
+| Translate selected text | `param-translate` with an explicit "Translate to Hindi:" prefix | 0.75-0.86 s, good Hindi; strip its empty `<think>` block. Without the prefix it mixes scripts |
+| Spoken replies | Windows voices (laptop) | `sooktam2` takes ~8 s per sentence and garbled 3 of 6 test sentences: not for live replies yet |
+| Not used | gpt-oss-120b, gemma-4-31b, Qwen3.8-27B (not BharatGen); embeddings/rerank and jev-* (no job needs them yet) | Revisit embeddings for fuzzy app/plan lookup only if the alias table proves too small |
+
 ## Repo layout
 
 - `server/` Python 3.12, FastAPI gateway (`kartam_server`): protocol, matcher, plans, safety,

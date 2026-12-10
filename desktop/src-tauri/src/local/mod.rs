@@ -47,6 +47,8 @@ pub struct Runtime {
     online: AtomicBool,
     /// Bumped by every new command and by stop; a running local plan checks it between steps.
     generation: AtomicU64,
+    /// The last status shown, so an overlay that loads late can catch up.
+    status: Mutex<serde_json::Value>,
     /// Generation of the local plan that is running, 0 if none.
     running: AtomicU64,
     state: Mutex<State>,
@@ -68,6 +70,7 @@ impl Runtime {
             lang,
             online: AtomicBool::new(false),
             generation: AtomicU64::new(0),
+            status: Mutex::new(json!({ "state": "offline", "text": null })),
             running: AtomicU64::new(0),
             state: Mutex::new(State::default()),
         })
@@ -82,7 +85,15 @@ impl Runtime {
     }
 
     pub fn emit_status(&self, state: &str, text: Option<&str>) {
-        let _ = self.app.emit("kartam://status", json!({ "state": state, "text": text }));
+        let status = json!({ "state": state, "text": text });
+        *self.status.lock().unwrap_or_else(|e| e.into_inner()) = status.clone();
+        let _ = self.app.emit("kartam://status", status);
+    }
+
+    /// The overlay asks for this once its listeners are ready: events sent before that
+    /// (the connection is often up before the page has loaded) would otherwise be lost.
+    pub fn current_status(&self) -> serde_json::Value {
+        self.status.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     fn say(&self, text: &str, clip: Option<&str>) {
@@ -198,6 +209,12 @@ impl Runtime {
             _ => {}
         }
 
+        // "Read this page": the server turns the raw accessibility text into a short spoken
+        // summary (Param). Offline, the laptop still reads the raw text itself.
+        let wants_summary = m.as_ref().is_some_and(|m| m.intent == "read_screen");
+        if wants_summary && self.online.load(SeqCst) {
+            return self.to_server(text);
+        }
         let plan = m.as_ref().and_then(|m| plans::build(m, &self.lang));
         if let Some(plan) = plan {
             let verdicts: Vec<Verdict> = plan.actions.iter().map(safety::check).collect();

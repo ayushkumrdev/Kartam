@@ -81,6 +81,20 @@ fn cancel(core: State<'_, Core>) {
 }
 
 #[tauri::command]
+fn current_status(core: State<'_, Core>) -> serde_json::Value {
+    core.rt.current_status()
+}
+
+/// The overlay lets clicks through to the apps underneath, except while it shows something
+/// to click (the typing box, Yes/No buttons).
+#[tauri::command]
+fn set_interactive(interactive: bool, app: tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("overlay") {
+        let _ = win.set_ignore_cursor_events(!interactive);
+    }
+}
+
+#[tauri::command]
 fn end_typing(app: tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("overlay") {
         overlay::end_typing(&win);
@@ -127,13 +141,21 @@ pub fn run() {
             overlay::set_activatable(&win, false);
             overlay::place(&win)?;
             win.show()?;
+            // Transparent pixels would otherwise swallow every click over the overlay's area.
+            win.set_ignore_cursor_events(true)?;
 
             let gs = app.global_shortcut();
             gs.register(listen_key)?;
             gs.register(type_key)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![send_text, cancel, end_typing])
+        .invoke_handler(tauri::generate_handler![
+            send_text,
+            cancel,
+            end_typing,
+            current_status,
+            set_interactive
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Kartam");
 }

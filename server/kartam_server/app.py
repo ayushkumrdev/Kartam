@@ -20,6 +20,7 @@ from .config import settings
 from .devices import DeviceRegistry, TokenSigner, bearer
 from .planner import NullPlanner, OpenAIPlanner
 from .protocol import client_message
+from .readout import ParamSummarizer, RawText
 from .session import Session
 
 # Logs carry Hindi command text. On a Windows console (cp1252) printing it raised
@@ -37,6 +38,8 @@ asr = (OpenAICompatibleAsr(settings.asr_url, settings.asr_model, settings.asr_ap
 planner = (OpenAIPlanner(settings.planner_url, settings.planner_model,
                          settings.planner_api_key, thinking=settings.planner_thinking)
            if settings.planner_url else NullPlanner())
+summarizer = (ParamSummarizer(settings.planner_url, settings.planner_model,
+                              settings.planner_api_key) if settings.planner_url else RawText())
 
 devices = DeviceRegistry(Path(settings.devices_file)) if settings.devices_file else None
 signer = TokenSigner(
@@ -89,7 +92,7 @@ async def session_ws(ws: WebSocket) -> None:
 
     session = Session(send, asr, planner, action_timeout=settings.action_timeout_s,
                       confirm_timeout=settings.confirm_timeout_s,
-                      max_planner_steps=settings.max_planner_steps)
+                      max_planner_steps=settings.max_planner_steps, summarizer=summarizer)
     try:
         while True:
             frame = await ws.receive()
