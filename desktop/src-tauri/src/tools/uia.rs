@@ -193,6 +193,7 @@ const CLICKABLE: [UIA_CONTROLTYPE_ID; 12] = [
     UIA_DataItemControlTypeId,
 ];
 
+#[allow(non_upper_case_globals)] // Windows names its constants in CamelCase
 fn role_name(ct: UIA_CONTROLTYPE_ID) -> &'static str {
     match ct {
         UIA_ButtonControlTypeId | UIA_SplitButtonControlTypeId => "button",
@@ -211,6 +212,7 @@ fn role_name(ct: UIA_CONTROLTYPE_ID) -> &'static str {
 
 /// Everything clickable that is visible in the foreground window, in reading order. One
 /// cross-process call (a cache request), so it stays fast even on big web pages.
+#[allow(non_upper_case_globals)]
 pub fn list_elements(max: usize) -> Vec<super::Element> {
     let run = || -> windows::core::Result<Vec<super::Element>> {
         let uia = automation()?;
