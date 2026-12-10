@@ -1,7 +1,7 @@
 # How Kartam knows what is on the screen
 
-Research notes, 2026-12-10. The question: how can an assistant for blind and motor-impaired
-users find and click *anything* a sighted mouse user could, in any app?
+Research notes, 2026-12-10. The question: how can a voice assistant find and click *anything*
+a mouse user could, in any app?
 
 ## The four ways an AI can "see" a screen
 
@@ -55,7 +55,7 @@ users find and click *anything* a sighted mouse user could, in any app?
    PDFs-as-images, remote desktops. Offline and cheap.
 2. **Screen-change awareness.** Re-list when the foreground window or its title changes; tell
    the user out loud when a dialog or popup appears ("A sign-in window opened").
-3. **"What's on my screen?" for blind users.** Read the numbered list and the summary aloud;
+3. **"What's on my screen?"** Read the numbered list and the summary aloud;
    let the user say "click 4" or "next / previous" to move through elements like a screen
    reader, with the planner optional.
 4. **A real grounding model on Mancha** for icons without names and fully custom UIs. Options:

@@ -1,8 +1,8 @@
 # Kartam: notes for Claude Code
 
 Kartam (formerly Sangam) is a voice assistant that operates a Windows desktop in Hindi, English
-and mixed speech. Built first for blind, low-vision and motor-impaired users, then for everyone
-who wants work done faster. Built at BharatGen on BharatGen models served through **Mancha**.
+and mixed speech. Built for everyone: say what you want done, in your own language, and it does the clicking.
+Not an accessibility product (though it works hands-free). Built at BharatGen on BharatGen models served through **Mancha**.
 
 ## Plans and decisions (read before big changes)
 
@@ -104,6 +104,8 @@ pushing Windows code, check API signatures against the `windows` 0.61 crate sour
   submit, pay. Never type passwords, codes or card numbers. Never launch shells or scripts.
 - Every new matcher rule gets a test case (English, Hinglish and Devanagari where it applies).
 - Speech replies stay short; English by default (`reply_language`), Hindi speech understood.
+- Silent on success: never say done / opened X / ok / stopped. Speak only answers the user asked
+  for, questions Kartam must ask, and failures. The pill shows the rest.
 - Conversation: listening ends on a ~0.9 s pause (`audio.rs` Endpointer); after a chat answer
   or a question the overlay listens again by itself. Silence is never sent to the recogniser.
 - A bare yes/no/ok with no question pending is routed "dismiss": acknowledged, nothing else.

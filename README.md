@@ -3,8 +3,8 @@
 Use your Windows computer by speaking, in your own language.
 Say *"youtube pe kesariya chalao"*, *"व्हाट्सएप खोलो"* or *"volume up by 20"*, and it happens.
 
-Built first for blind and low-vision people, people with motor impairments, older people,
-and people who read little English. Runs on BharatGen models through the Mancha platform.
+For anyone who would rather say what they want done than click through menus, in English,
+Hindi or any Indian language. Runs on BharatGen models through the Mancha platform.
 
 ## How a command flows
 
