@@ -30,14 +30,14 @@ Decisions already made:
 ## Models (Mancha, OpenAI-compatible)
 
 - Base URL: `https://llm-dev-mancha.bharatgen.dev` (`/v1/chat/completions`, `/v1/audio/transcriptions`)
-- Planner: `bharatgen-param` · Speech recognition: `shrutam-2.5` (`language="hi"`)
+- Planner: `bharatgen-param` · Speech recognition: `shrutam-2.5` (language auto-detect)
 - `bharatgen-param` is a reasoning model: always send `chat_template_kwargs.enable_thinking=false`
   (default; `KARTAM_PLANNER_THINKING`). With thinking on it never answered within 1500 tokens.
 - Speech output: Sooktam via Mancha when available. Translation: `param-translate`.
 - Documents and images: `Patram1.5-7B` (image as `data:image/png;base64,...`)
 - Keys live ONLY in `server/.env` (git-ignored). Never write a key into code, docs, tests or commits.
-- Known: as of 2026-12-10 the current key lists `bharatgen-param`, `param-translate`,
-  `param2-embedding`, `param2-rerank`, `Patram1.5-7B`, but **not** `shrutam-2.5` (403).
+- The key issued 2026-12-10 (afternoon) has every model in the table below, including
+  `shrutam-2.5`. An older key returned 403 for speech: check `/v1/models` if ASR fails.
 - Check the live connection: `cd server && uv run python scripts/check_mancha.py [file.wav]`
 
 ## Which model does which job (measured 2026-12-10, scripts/bench_mancha.py)
