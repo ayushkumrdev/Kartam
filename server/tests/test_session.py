@@ -87,7 +87,15 @@ async def test_send_button_runs_after_yes():
 async def test_failed_action_reports_failure():
     d = make(ok=False)
     await run(d, "click submit")
-    assert not d.done[-1].ok
+    assert not d.done[-1].ok and d.done[-1].text  # a failure is spoken
+
+
+async def test_finished_tasks_are_silent():
+    # "Done, done, done" after every command is noise: success speaks nothing.
+    for cmd in ("pause", "youtube pe kesariya chalao", "open chrome"):
+        d = make()
+        await run(d, cmd)
+        assert d.done[-1].ok and d.done[-1].text == "" and not d.done[-1].follow_up, cmd
 
 
 async def test_spoken_answer_resolves_question():
@@ -236,7 +244,7 @@ async def test_dismiss_with_nothing_pending_does_nothing():
         d = FakeDesktop()
         d.session = Session(d.send, NoAsr(), ChatPlanner(), router=FixedRouter("dismiss"))
         await run(d, word)
-        assert d.actions == [] and d.done[-1].route == "dismiss", word
+        assert d.actions == [] and d.done[-1].route == "dismiss" and d.done[-1].text == "", word
 
 
 class FakeTalker:
@@ -280,7 +288,7 @@ async def test_live_info_opens_a_search_and_speculative_plan_never_runs():
     await run(d, "will it rain tomorrow")
     assert [a.args["url"] for a in d.actions] == [
         "https://www.google.com/search?q=will+it+rain+tomorrow"]
-    assert d.done[-1].route == "live"
+    assert d.done[-1].route == "live" and d.done[-1].text == ""
 
 
 def test_vote_majority_and_tie_break():

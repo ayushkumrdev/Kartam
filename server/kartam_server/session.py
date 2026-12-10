@@ -188,12 +188,13 @@ class Session:
             if not plan:
                 route = await self._understand(text)
             else:
-                said = None
+                summary = None
                 for action in plan.actions:
                     obs = await self._do(action)
-                    said = (obs.data or {}).get("summary") or said
-                said = said or next((a.say for a in reversed(plan.actions) if a.say), None)
-                await self._finish(True, said or phrase("done", self.lang), route)
+                    summary = (obs.data or {}).get("summary") or summary
+                # A finished task is silent: the user hears only what they asked to hear.
+                shown = next((a.say for a in reversed(plan.actions) if a.say), None)
+                await self._finish(True, summary or "", route, shown=shown)
         except safety.Blocked as e:
             await self._finish(False, str(e), route)
         except TaskFailed as e:
@@ -230,7 +231,7 @@ class Session:
                     return "chat"
                 intent = "task"  # no chat model, or it failed: the planner can answer too
             if intent == "dismiss":
-                await self._finish(True, phrase("ok", self.lang), "dismiss")
+                await self._finish(True, "", "dismiss")
                 return "dismiss"
             if intent == "clock":
                 said = _clock_answer()
@@ -241,7 +242,7 @@ class Session:
                 # Weather, news, scores, prices change: show the live answer, never guess.
                 url = f"https://www.google.com/search?q={quote_plus(text)}"
                 await self._do(Action(tool=Tool.OPEN_URL, args={"url": url}))
-                await self._finish(True, phrase("live", self.lang), "live")
+                await self._finish(True, "", "live", shown=phrase("live", self.lang))
                 return "live"
             await self._plan_loop(text, ctx, first)
             return "planner"
@@ -265,7 +266,9 @@ class Session:
                 action = await self.planner.next_action(ctx)
             if action.tool == Tool.DONE:
                 ok = action.args.get("ok", True)
-                said = action.args.get("say") or action.say or phrase("done", self.lang)
+                # Success says nothing unless the planner has an answer the user asked for.
+                said = action.args.get("say") or action.say
+                said = said or ("" if ok else phrase("failed", self.lang))
                 # An answer with no computer step is conversation: the desktop listens again
                 # after speaking it, so the user can just carry on talking.
                 chat = not ctx.history and bool(ok)
@@ -345,10 +348,13 @@ class Session:
         self.last_said = text
         await self.send(Say(text=text))
 
-    async def _finish(self, ok: bool, text: str, route: str, follow_up: bool = False) -> None:
-        self.last_said = text
-        await self.send(Done(ok=ok, text=text, route=route, follow_up=follow_up))
-        await self.send(Status(state=State.DONE if ok else State.ERROR, text=text))
+    async def _finish(self, ok: bool, text: str, route: str, follow_up: bool = False,
+                      shown: str | None = None) -> None:
+        """End a command. `text` is spoken (empty: silent); `shown` only appears on the pill."""
+        if text:
+            self.last_said = text
+        await self.send(Done(ok=ok, text=text, route=route, follow_up=follow_up and bool(text)))
+        await self.send(Status(state=State.DONE if ok else State.ERROR, text=text or shown))
 
 
 def _now() -> str:

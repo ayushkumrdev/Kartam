@@ -101,8 +101,11 @@ impl Runtime {
         let _ = self.app.emit("kartam://say", json!({ "text": text, "clip": clip }));
     }
 
+    /// Success is silent (the pill shows it); only a failure is spoken.
     fn finish(&self, ok: bool, text: &str) {
-        self.say(text, None);
+        if !ok {
+            self.say(text, None);
+        }
         self.emit_status(if ok { "done" } else { "error" }, Some(text));
     }
 
@@ -264,16 +267,13 @@ impl Runtime {
         log::warn!("kill switch");
     }
 
-    /// "Stop": ends whatever is running, here and on the server.
+    /// "Stop": ends whatever is running, here and on the server. Silently.
     pub fn stop(&self) {
         tools::halt(); // also cuts off typing or a click already under way
         self.generation.fetch_add(1, SeqCst);
-        let was_local = self.running.swap(0, SeqCst) != 0;
+        self.running.store(0, SeqCst);
         if self.online.load(SeqCst) {
-            self.send(ClientMsg::Cancel { quiet: false });
-        }
-        if was_local {
-            self.say(&phrase("stopped", &self.lang, &[]), None);
+            self.send(ClientMsg::Cancel { quiet: true });
         }
         self.emit_status("idle", None);
     }
