@@ -11,6 +11,7 @@ from kartam_server.protocol import (
     Transcript,
     UserReply,
 )
+from kartam_server.router import FixedRouter, _vote
 from kartam_server.session import Session
 
 
@@ -230,11 +231,12 @@ async def test_silence_returns_the_overlay_to_idle():
     assert sent[-1].state == State.IDLE
 
 
-async def test_bare_no_with_nothing_pending_does_nothing():
+async def test_dismiss_with_nothing_pending_does_nothing():
     for word in ("nahi", "no", "नहीं", "okay", "never mind"):
-        d = make()
+        d = FakeDesktop()
+        d.session = Session(d.send, NoAsr(), ChatPlanner(), router=FixedRouter("dismiss"))
         await run(d, word)
-        assert d.actions == [] and d.done[-1].route == "ack", word
+        assert d.actions == [] and d.done[-1].route == "dismiss", word
 
 
 class FakeTalker:
@@ -245,19 +247,57 @@ class FakeTalker:
 async def test_talk_goes_to_the_talker_and_tasks_to_the_planner():
     d = FakeDesktop()
     planner = ChatPlanner()
-    d.session = Session(d.send, NoAsr(), planner, action_timeout=1, talker=FakeTalker())
+    router = FixedRouter("task", {"tell me a joke": "chat"})
+    d.session = Session(d.send, NoAsr(), planner, action_timeout=1, talker=FakeTalker(),
+                        router=router)
     await run(d, "tell me a joke")
     assert d.done[-1].text == "chat: tell me a joke" and d.done[-1].follow_up
-    assert planner.contexts == []  # the planner was never asked
+    # The planner's first step was started speculatively, but nothing it planned ran.
+    assert d.actions == []
     await run(d, "download my electricity bill")
-    assert len(planner.contexts) == 1
-    assert planner.contexts[0].conversation == [("tell me a joke", "chat: tell me a joke")]
+    assert planner.contexts[-1].conversation == [("tell me a joke", "chat: tell me a joke")]
+    assert d.done[-1].route == "chat"  # ChatPlanner answers with done and no computer step
 
 
 async def test_date_and_time_come_from_the_clock_not_a_model():
     for q in ("what's the date today", "aaj kya date hai", "what time is it", "kitne baje hain"):
         d = FakeDesktop()
-        d.session = Session(d.send, NoAsr(), ChatPlanner(), talker=FakeTalker())
+        d.session = Session(d.send, NoAsr(), ChatPlanner(), talker=FakeTalker(),
+                            router=FixedRouter("clock"))
         await run(d, q)
         assert d.done[-1].route == "clock", q
-        assert d.done[-1].text.startswith(("Today is", "It's")), q
+        assert d.done[-1].text.startswith("It's") and "2026" in d.done[-1].text, q
+
+
+class OpenUrlPlanner:
+    async def next_action(self, ctx):
+        return Action(tool=Tool.OPEN_URL, args={"url": "https://example.com"})
+
+
+async def test_live_info_opens_a_search_and_speculative_plan_never_runs():
+    d = FakeDesktop()
+    d.session = Session(d.send, NoAsr(), OpenUrlPlanner(), router=FixedRouter("live"))
+    await run(d, "will it rain tomorrow")
+    assert [a.args["url"] for a in d.actions] == [
+        "https://www.google.com/search?q=will+it+rain+tomorrow"]
+    assert d.done[-1].route == "live"
+
+
+def test_vote_majority_and_tie_break():
+    assert _vote({"knn:a": "chat", "knn:b": "chat", "llm": "task"}) == "chat"
+    assert _vote({"knn:a": "chat", "knn:b": "live", "llm": "live"}) == "live"
+    assert _vote({"knn:a": "chat", "llm": "task"}) == "task"  # tie: the LLM decides
+    assert _vote({}) == "task"  # nothing answered: the planner can do or say anything
+
+
+class SlowRouter:
+    async def route(self, text):
+        await asyncio.sleep(5)
+
+
+async def test_a_stuck_router_falls_back_to_the_planner():
+    d = FakeDesktop()
+    planner = ChatPlanner()
+    d.session = Session(d.send, NoAsr(), planner, router=SlowRouter(), route_timeout=0.05)
+    await run(d, "anything")
+    assert d.done[-1].text == "answer to anything"

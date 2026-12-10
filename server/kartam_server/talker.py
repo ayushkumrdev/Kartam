@@ -3,11 +3,12 @@
 Measured 2026-12-10: inside the planner's tool prompt, Param could not hold a conversation
 (it opened Google for "hi kaise ho", typed jokes into the focused window and pressed
 Ctrl+Alt+Del for "my mood is bad"). As a plain chat call with its own prompt it answers well.
-The session runs this and the planner AT THE SAME TIME, so tasks pay no extra latency.
+The router (router.py) decides when this is used; the session starts it speculatively.
 """
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Protocol
 
@@ -22,6 +23,11 @@ may be blind or low-vision.
 
 Answer the user like a caring, clever friend:
 - 1 to 3 short spoken sentences. Actually answer; never repeat the question back.
+- Do what they ask in the answer itself: asked for a joke, tell the joke; asked for a fact,
+  state it; asked for advice, give it. Never just promise to.
+- Arithmetic: never work it out yourself. Write the calculation inside double brackets and
+  it will be computed, e.g. "15 percent of 2400 is [[2400*15/100]]." or
+  "That's [[37*200]] rupees." Use only numbers and + - * / ( ).
 - No markdown, lists, symbols or emoji: plain sentences that sound natural aloud.
 - Reply in {language}, whatever language the user spoke.
 - Use the earlier conversation for follow-ups.
@@ -32,34 +38,36 @@ Now: {now}"""
 
 _LANGUAGES = {"en": "English", "hi": "Hindi (Devanagari script)"}
 
-# Measured 2026-12-10: asked to decide "talk or act" themselves, Param models got it right
-# only 11-12 of 16 times (they "answered" notepad kholo with "Notepad khola gaya hai").
-# So the decision is a rule: any action word -> the computer side. Free, instant, predictable.
-_ACTION = re.compile(
-    r"(?<![\w\u0900-\u097f])(?:"
-    # English verbs and live-data words
-    r"open|launch|start|close|quit|exit|play|pause|resume|stop|skip|next|previous|mute|unmute|"
-    r"volume|louder|quieter|search|google|find|look\s?up|show|type|write|send|message|"
-    r"mail|email|reply|forward|call|dial|download|upload|save|print|delete|remove|click|"
-    r"press|tap|scroll|select|copy|paste|cut|undo|redo|zoom|go\s?to|switch|minimi[sz]e|"
-    r"maximi[sz]e|turn\s?on|turn\s?off|enable|disable|set|install|book\s+(?:a|my|the|tickets?|flights?|trains?|cabs?)|order|buy|pay|"
-    r"read|screen|page|window|tab|weather|forecast|news|score|price|stock|train|flight|"
-    r"youtube|whatsapp|gmail|spotify|notepad|calculator|chrome|word|excel|settings|"
-    r"wifi|bluetooth|brightness|"
-    # Hinglish (Latin script)
-    r"khol\w*|chala\w*|chalu|band|bhej\w*|dikha\w*|dhoond\w*|dhund\w*|likh\w*|"
-    r"padh\w*|sunao\s+(?:gaana|song)|baja\w*|bada|badha\w*|kam\s+karo|"
-    r"mausam|khabar|samachar|"
-    # Devanagari
-    r"खोल[ऀ-ॿ]*|चला[ऀ-ॿ]*|चालू|बंद|भेज[ऀ-ॿ]*|दिखा[ऀ-ॿ]*|ढूंढ[ऀ-ॿ]*|ढूँढ[ऀ-ॿ]*|लिख[ऀ-ॿ]*|पढ़[ऀ-ॿ]*|बजा[ऀ-ॿ]*|"
-    r"मौसम|खबर|समाचार"
-    r")(?![\w\u0900-\u097f])",
-    re.IGNORECASE,
-)
+_CALC = re.compile(r"\[\[([^\[\]]{1,80})\]\]")
 
 
-def needs_computer(text: str) -> bool:
-    return bool(_ACTION.search(text))
+def _evaluate(expr: str) -> str | None:
+    """Safely evaluate + - * / ( ) on numbers. Never eval(): this text came from a model."""
+    import ast
+    import operator as op
+
+    ops = {ast.Add: op.add, ast.Sub: op.sub, ast.Mult: op.mul, ast.Div: op.truediv,
+           ast.USub: op.neg, ast.UAdd: op.pos}
+
+    def walk(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, int | float):
+            return n.value
+        if isinstance(n, ast.BinOp) and type(n.op) in ops:
+            return ops[type(n.op)](walk(n.left), walk(n.right))
+        if isinstance(n, ast.UnaryOp) and type(n.op) in ops:
+            return ops[type(n.op)](walk(n.operand))
+        raise ValueError("not arithmetic")
+
+    try:
+        value = walk(ast.parse(expr.replace(",", "").replace("x", "*"), mode="eval").body)
+    except (ValueError, SyntaxError, ZeroDivisionError, TypeError):
+        return None
+    value = round(value, 4)
+    return f"{int(value):,}" if value == int(value) else f"{value:,}"
+
+
+def fill_calculations(text: str) -> str:
+    return _CALC.sub(lambda m: _evaluate(m.group(1)) or m.group(1), text)
 
 
 _THINK = re.compile(r"<think>.*?</think>", re.S)
@@ -81,8 +89,9 @@ class NoTalker:
 
 class ParamTalker:
     def __init__(self, base_url: str, model: str, api_key: str, timeout: float = 8.0,
-                 transport: httpx.AsyncBaseTransport | None = None):
+                 transport: httpx.AsyncBaseTransport | None = None, hedge_after: float = 2.5):
         self.model = model
+        self.hedge_after = hedge_after
         self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
                                         headers={"Authorization": f"Bearer {api_key}"},
                                         transport=transport)
@@ -97,10 +106,30 @@ class ParamTalker:
         body = {"model": self.model, "messages": msgs, "temperature": 0.5, "max_tokens": 220,
                 "chat_template_kwargs": {"enable_thinking": False}}
         try:
-            r = await self.client.post("/v1/chat/completions", json=body)
+            r = await self._hedged(body)
             r.raise_for_status()
             out = _THINK.sub("", r.json()["choices"][0]["message"]["content"] or "").strip()
-        except (httpx.HTTPError, KeyError, ValueError) as e:
-            log.warning("talker_failed", error=str(e)[:200])
+        except (httpx.HTTPError, KeyError, ValueError, TimeoutError) as e:
+            log.warning("talker_failed", error=f"{type(e).__name__}: {str(e)[:200]}")
             return None  # the planner still has the request
-        return out or None
+        return fill_calculations(out) or None
+
+    async def _hedged(self, body: dict) -> httpx.Response:
+        """Mancha sometimes takes 4-5 s for a reply that usually takes 0.4 s (2026-12-10).
+        If the first request is slow, send a second and use whichever answers first."""
+        first = asyncio.create_task(self.client.post("/v1/chat/completions", json=body))
+        done, _ = await asyncio.wait({first}, timeout=self.hedge_after)
+        if done:
+            return first.result()
+        second = asyncio.create_task(self.client.post("/v1/chat/completions", json=body))
+        pending = {first, second}
+        try:
+            while pending:
+                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                for t in done:
+                    if not t.exception():
+                        return t.result()
+            return first.result()  # both failed: raise the first error
+        finally:
+            for t in pending:
+                t.cancel()

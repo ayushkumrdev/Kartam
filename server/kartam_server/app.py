@@ -5,6 +5,7 @@ Run:  uv run uvicorn kartam_server.app:app --host 0.0.0.0 --port 8765
 
 from __future__ import annotations
 
+import contextlib
 import secrets
 import sys
 from pathlib import Path
@@ -21,6 +22,7 @@ from .devices import DeviceRegistry, TokenSigner, bearer
 from .planner import NullPlanner, OpenAIPlanner
 from .protocol import client_message
 from .readout import ParamSummarizer, RawText
+from .router import EnsembleRouter, FixedRouter
 from .session import Session
 from .talker import NoTalker, ParamTalker
 
@@ -31,7 +33,7 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
 log = structlog.get_logger()
-app = FastAPI(title="Kartam gateway", version=__version__)
+
 
 asr = (OpenAICompatibleAsr(settings.asr_url, settings.asr_model, settings.asr_api_key,
                            language=settings.asr_language or None)
@@ -41,6 +43,9 @@ planner = (OpenAIPlanner(settings.planner_url, settings.planner_model,
            if settings.planner_url else NullPlanner())
 talker = (ParamTalker(settings.planner_url, settings.chat_model or settings.planner_model,
                       settings.planner_api_key) if settings.planner_url else NoTalker())
+router = (EnsembleRouter(settings.planner_url, settings.planner_api_key,
+                         settings.router_model or settings.planner_model)
+          if settings.planner_url else FixedRouter())
 summarizer = (ParamSummarizer(settings.planner_url, settings.planner_model,
                               settings.planner_api_key) if settings.planner_url else RawText())
 
@@ -56,6 +61,20 @@ if devices is None:
 class TokenReply(BaseModel):
     token: str
     expires_in: int
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Embed the router's examples before the first user speaks, not during their command.
+    if isinstance(router, EnsembleRouter):
+        try:
+            await router.warm()
+        except Exception as e:  # noqa: BLE001 — the router warms itself again on first use
+            log.warning("router_warm_failed", error=str(e)[:200])
+    yield
+
+
+app = FastAPI(title="Kartam gateway", version=__version__, lifespan=lifespan)
 
 
 @app.post("/v1/token")
@@ -96,7 +115,9 @@ async def session_ws(ws: WebSocket) -> None:
     session = Session(send, asr, planner, action_timeout=settings.action_timeout_s,
                       confirm_timeout=settings.confirm_timeout_s,
                       max_planner_steps=settings.max_planner_steps, summarizer=summarizer,
-                      talker=talker)
+                      talker=talker, router=router,
+                      route_timeout=settings.route_timeout_s,
+                      speculate=settings.speculate_planner)
     try:
         while True:
             frame = await ws.receive()

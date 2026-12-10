@@ -1,0 +1,33 @@
+{
+  "_comment": "Held-out phrasings the router never learns from. tests + scripts/bench_router.py.",
+  "cases": [
+    ["hey there", "chat"], ["namaste kartam", "chat"], ["how's your day going", "chat"],
+    ["what is your name", "chat"], ["who built you", "chat"], ["thanks buddy", "chat"],
+    ["dhanyavaad", "chat"], ["make me laugh", "chat"], ["koi chutkula sunao", "chat"],
+    ["what is the capital of australia", "chat"], ["who invented the telephone", "chat"],
+    ["what is photosynthesis", "chat"], ["machine learning kya hota hai", "chat"],
+    ["200 times 37 kitna hota hai", "chat"], ["what's 15 percent of 2400", "chat"],
+    ["i feel lonely today", "chat"], ["main bahut tension mein hoon", "chat"],
+    ["suggest a movie to watch", "chat"], ["how do i stay focused while studying", "chat"],
+    ["what does open source mean", "chat"], ["is a tomato a fruit", "chat"],
+    ["and how old is it", "chat"], ["explain that again", "chat"], ["good night", "chat"],
+    ["open calculator", "task"], ["calculator kholo", "task"], ["start microsoft word", "task"],
+    ["play kesariya", "task"], ["kesariya chalao", "task"], ["stop the song", "task"],
+    ["make it louder", "task"], ["awaaz kam karo", "task"], ["message mom that i will be late", "task"],
+    ["papa ko whatsapp karo", "task"], ["send an email to my boss", "task"],
+    ["read out this email", "task"], ["screen pe kya hai", "task"], ["describe this page", "task"],
+    ["go back", "task"], ["refresh the page", "task"], ["search for python tutorials", "task"],
+    ["google pe recipe dhundo", "task"], ["save this file", "task"], ["print this page", "task"],
+    ["close notepad", "task"], ["switch to chrome", "task"], ["open youtube", "task"],
+    ["bluetooth band kar do", "task"], ["write a note saying buy milk", "task"],
+    ["how's the weather in pune", "live"], ["will it be sunny tomorrow", "live"],
+    ["delhi ka temperature kya hai", "live"], ["what's happening in the news", "live"],
+    ["today's top stories", "live"], ["who is winning the match", "live"],
+    ["nifty kitna hai aaj", "live"], ["silver rate today", "live"], ["usd inr", "live"],
+    ["what time is it now", "clock"], ["time batao", "clock"], ["what's today's date", "clock"],
+    ["which day is today", "clock"], ["aaj tarikh kya hai", "clock"], ["samay kya hua", "clock"],
+    ["no no", "dismiss"], ["nahin", "dismiss"], ["not now", "dismiss"], ["it's okay", "dismiss"],
+    ["kuch nahi chahiye", "dismiss"], ["leave it", "dismiss"], ["nevermind", "dismiss"],
+    ["that's it", "dismiss"]
+  ]
+}

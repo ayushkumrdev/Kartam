@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import re
 import time
 import uuid
 from collections import deque
@@ -44,18 +43,11 @@ from .protocol import (
     UserReply,
 )
 from .readout import RawText, Summarizer
-from .talker import NoTalker, Talker, needs_computer
+from .router import FixedRouter, Router
+from .talker import NoTalker, Talker
 
 log = structlog.get_logger()
 IST = timezone(timedelta(hours=5, minutes=30))
-_LIVE = re.compile(
-    r"(?<![\w\u0900-\u097f])(?:weather|forecast|temperature|rain|news|headlines|score|"
-    r"stock|share price|price of|exchange rate|mausam|baarish|barish|khabar|samachar|"
-    r"मौसम|बारिश|खबर|समाचार)(?![\w\u0900-\u097f])", re.IGNORECASE)
-_ACK = re.compile(
-    r"^(?:no|nope|nah|nahi+n?|nahin|na|नहीं|नही|ना|yes|yeah|yep|haan?|ha|हाँ|हां|ok|okay|"
-    r"theek hai|thik hai|ठीक है|"
-    r"cancel it|never ?mind|rehne do|रहने दो)[\s.!?,]*(?:thanks?|ji|जी)?[\s.!?]*$")
 Send = Callable[[object], Awaitable[None]]
 
 
@@ -67,9 +59,13 @@ class Session:
     def __init__(self, send: Send, asr: AsrEngine, planner: Planner, *,
                  action_timeout: float = 10.0, confirm_timeout: float = 20.0,
                  max_planner_steps: int = 15, summarizer: Summarizer | None = None,
-                 talker: Talker | None = None):
+                 talker: Talker | None = None, router: Router | None = None,
+                 route_timeout: float = 3.0, speculate: bool = True):
         self.send = send
         self.talker = talker or NoTalker()
+        self.router = router or FixedRouter()
+        self.route_timeout = route_timeout
+        self.speculate = speculate  # start the planner's first step while routing
         self.summarizer = summarizer or RawText()
         self.asr = asr
         self.planner = planner
@@ -189,44 +185,15 @@ class Session:
         route = plan.route if plan else "planner"
         log.info("command", text=text, intent=m.intent if m else None, route=route)
         try:
-            if not plan and _ACK.match(text.strip().lower()):
-                # A bare "no", "nahi", "ok", "thanks" with no question pending (e.g. the
-                # question timed out) is never a task: never hand it to the planner.
-                route = "ack"
-                await self._finish(True, phrase("ok", self.lang), route)
-            elif not plan and _CLOCK.search(text):
-                # Facts the clock knows exactly: never ask a model (Param said "December
-                # twenty sixth" on 10 December with the right date in its prompt).
-                route = "clock"
-                said = _clock_answer(text)
-                await self._finish(True, said, route, follow_up=True)
-                self.conversation.append((text, said))
-            elif not plan and _LIVE.search(text):
-                # Weather, news, scores, prices change: show the live answer, never guess.
-                route = "live"
-                q = quote_plus(text)
-                await self._do(Action(tool=Tool.OPEN_URL,
-                                      args={"url": f"https://www.google.com/search?q={q}"}))
-                await self._finish(True, phrase("live", self.lang), route)
-            elif not plan and not needs_computer(text):
-                route = "chat"
-                await self.send(Status(state=State.THINKING))
-                said = await self.talker.respond(text, list(self.conversation), _now(), self.lang)
-                if said is None:  # no chat model, or it failed: let the planner try
-                    route = "planner"
-                    await self._plan_loop(text)
-                else:
-                    await self._finish(True, said, route, follow_up=True)
-                    self.conversation.append((text, said))
-            elif plan:
+            if not plan:
+                route = await self._understand(text)
+            else:
                 said = None
                 for action in plan.actions:
                     obs = await self._do(action)
                     said = (obs.data or {}).get("summary") or said
                 said = said or next((a.say for a in reversed(plan.actions) if a.say), None)
                 await self._finish(True, said or phrase("done", self.lang), route)
-            else:
-                await self._plan_loop(text)
         except safety.Blocked as e:
             await self._finish(False, str(e), route)
         except TaskFailed as e:
@@ -234,12 +201,68 @@ class Session:
         finally:
             log.info("command_done", route=route, ms=round((time.perf_counter() - t0) * 1000))
 
-    async def _plan_loop(self, text: str) -> None:
-        ctx = PlannerContext(command=text, reply_language=self.lang, screen=self.screen,
-                             conversation=list(self.conversation), now=_now())
+    def _planner_context(self, text: str) -> PlannerContext:
+        return PlannerContext(command=text, reply_language=self.lang, screen=self.screen,
+                              conversation=list(self.conversation), now=_now())
+
+    async def _understand(self, text: str) -> str:
+        """Route by the model ensemble. The talker and the planner's first step start at the
+        same time as the router (speculation: neither has side effects until chosen), so
+        routing adds no waiting. Returns the route taken."""
+        await self.send(Status(state=State.THINKING))
+        ctx = self._planner_context(text)
+        talk = asyncio.create_task(
+            self.talker.respond(text, list(self.conversation), _now(), self.lang))
+        first = (asyncio.create_task(self.planner.next_action(ctx))
+                 if self.speculate else None)
+        try:
+            try:
+                intent = (await asyncio.wait_for(self.router.route(text),
+                                                 self.route_timeout)).intent
+            except TimeoutError:
+                log.warning("route_timeout", text=text)
+                intent = "task"  # the planner can do or say anything
+            if intent == "chat":
+                said = await talk
+                if said is not None:
+                    await self._finish(True, said, "chat", follow_up=True)
+                    self.conversation.append((text, said))
+                    return "chat"
+                intent = "task"  # no chat model, or it failed: the planner can answer too
+            if intent == "dismiss":
+                await self._finish(True, phrase("ok", self.lang), "dismiss")
+                return "dismiss"
+            if intent == "clock":
+                said = _clock_answer()
+                await self._finish(True, said, "clock", follow_up=True)
+                self.conversation.append((text, said))
+                return "clock"
+            if intent == "live":
+                # Weather, news, scores, prices change: show the live answer, never guess.
+                url = f"https://www.google.com/search?q={quote_plus(text)}"
+                await self._do(Action(tool=Tool.OPEN_URL, args={"url": url}))
+                await self._finish(True, phrase("live", self.lang), "live")
+                return "live"
+            await self._plan_loop(text, ctx, first)
+            return "planner"
+        finally:
+            for t in (talk, first):
+                if t is None:
+                    continue
+                if not t.done():
+                    t.cancel()
+                elif not t.cancelled() and t.exception():  # read it, so it isn't logged
+                    log.info("speculation_unused_failed", error=str(t.exception())[:200])
+
+    async def _plan_loop(self, text: str, ctx: PlannerContext | None = None,
+                         first: asyncio.Task | None = None) -> None:
+        ctx = ctx or self._planner_context(text)
         for _ in range(self.max_planner_steps):
             await self.send(Status(state=State.THINKING))
-            action = await self.planner.next_action(ctx)
+            if first is not None:
+                action, first = await first, None
+            else:
+                action = await self.planner.next_action(ctx)
             if action.tool == Tool.DONE:
                 ok = action.args.get("ok", True)
                 said = action.args.get("say") or action.say or phrase("done", self.lang)
@@ -334,19 +357,12 @@ def _now() -> str:
     return t.strftime("%A %d %B %Y, %I:%M %p IST")
 
 
-_CLOCK = re.compile(
-    r"(?:what(?:'s| is)? (?:the )?(?:date|day|time)|what day is|today'?s date|current time|"
-    r"time (?:is it|now)|(?:aaj|abhi) (?:kya|kaun sa|kaunsa) (?:date|din|time|tarikh|samay)|"
-    r"kitne baje|kya (?:time|samay) (?:hua|hai)|tarikh kya|kaun sa din|"
-    r"आज (?:क्या|कौन सा) (?:तारीख|दिन)|कितने बजे|क्या समय)", re.IGNORECASE)
-
-
-def _clock_answer(text: str) -> str:
+def _clock_answer() -> str:
+    # The answer comes from the clock, not a model: Param said "December twenty sixth" on
+    # 10 December with the correct date in its prompt (2026-12-10).
     t = datetime.now(IST)
     hour = t.strftime("%I:%M %p").lstrip("0")
-    if re.search(r"time|baje|samay|बजे|समय", text, re.IGNORECASE):
-        return f"It's {hour}."
-    return f"Today is {t.strftime('%A')}, {t.day} {t.strftime('%B %Y')}."
+    return f"It's {hour} on {t.strftime('%A')}, {t.day} {t.strftime('%B %Y')}."
 
 
 def _describe(action: Action) -> str:

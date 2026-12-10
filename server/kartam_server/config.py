@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     vision_model: str = "Patram1.5-7B"
     # Conversation ("hi", questions, jokes, advice). Empty = the planner model.
     chat_model: str = ""
+    # Intent router's LLM member (router.py). Empty = the planner model.
+    router_model: str = ""
+    route_timeout_s: float = 3.0  # then the planner takes it
+    # Start the planner's first step while the router decides: hides ~0.6 s on tasks, costs
+    # one extra planner call per utterance that turns out to be chat.
+    speculate_planner: bool = True
     tts_model: str = "sooktam2"  # Mancha /v1/audio/speech; ~8 s per sentence today
 
     action_timeout_s: float = 10.0

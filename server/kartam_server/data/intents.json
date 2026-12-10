@@ -1,0 +1,47 @@
+{
+  "_comment": "Examples the intent router learns from (nearest neighbours in embedding space). Add phrasings here to teach it; no code change needed. Checked by tests/router_cases.json.",
+  "intents": {
+    "chat": [
+      "hi", "hello kartam", "how are you", "kaise ho", "good morning", "who are you",
+      "tum kaun ho", "who made you", "what can you do", "thank you", "thanks a lot",
+      "shukriya", "tell me a joke", "ek joke sunao", "what is the capital of france",
+      "who was mahatma gandhi", "explain gravity simply", "what is artificial intelligence",
+      "python kya hai", "how many days are in a leap year", "what is 25 times 4",
+      "15 percent of 800 kitna hai", "i am feeling sad", "mera mood kharab hai",
+      "i'm bored", "give me some advice for my exam", "recommend a good book",
+      "what should i cook for dinner", "translate hello into hindi", "how do i make tea",
+      "why is the sky blue", "tell me a fun fact", "can you speak hindi", "you are awesome",
+      "and what about its population", "why", "tell me more", "say that again in simple words"
+    ],
+    "task": [
+      "open notepad", "notepad kholo", "नोटपेड खोलो", "open chrome", "close this window",
+      "play arijit songs on youtube", "youtube pe gaane chalao", "pause the music",
+      "volume badhao", "turn up the volume", "send a message to ramesh on whatsapp",
+      "ramesh ko message bhejo", "email priya that i am late", "download my electricity bill",
+      "read this page", "is page pe kya likha hai", "what is on my screen", "scroll down",
+      "click the submit button", "search google for cheap flights", "search for laptops",
+      "type hello world", "write a shopping list in notepad", "take a screenshot",
+      "turn off wifi", "wifi band karo", "bluetooth on karo", "increase brightness",
+      "open my downloads folder", "minimize this window", "go to gmail", "open settings",
+      "book a train ticket to delhi", "set a reminder", "copy this text", "zoom in",
+      "next song", "mute"
+    ],
+    "live": [
+      "what's the weather today", "aaj mausam kaisa hai", "will it rain tomorrow",
+      "kal baarish hogi kya", "temperature in mumbai", "latest news", "aaj ki khabar",
+      "today's headlines", "india match score", "cricket score kya hai", "sensex today",
+      "gold price today", "dollar to rupee rate", "petrol price in delhi",
+      "who won the match yesterday", "is the train to patna on time", "traffic to office"
+    ],
+    "clock": [
+      "what time is it", "time kya hua hai", "kitne baje hain", "कितने बजे हैं",
+      "what's the date today", "aaj kya date hai", "aaj kaun sa din hai", "what day is it",
+      "today's date", "current time", "abhi kya time hai", "आज क्या तारीख है"
+    ],
+    "dismiss": [
+      "no", "nahi", "नहीं", "no thanks", "nothing", "kuch nahi", "never mind", "rehne do",
+      "okay", "ok", "theek hai", "fine", "leave it", "cancel that", "forget it", "chhodo",
+      "that's all", "bas"
+    ]
+  }
+}
