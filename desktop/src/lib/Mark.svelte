@@ -1,124 +1,55 @@
 <!--
-  The Kartam mark: a K whose arm ends in a saffron "action point" — the spot where Kartam acts.
-  Same geometry as docs/brand/kartam-mark.svg. It animates with what Kartam is doing:
-  idle breathes, listening ripples, thinking traces the strokes, speaking bounces the dot.
+  The Kartam mark: six petals turning around one centre (docs/brand/kartam-mark.png).
+  It moves only to say what Kartam is doing: still at rest, a slow turn while it thinks
+  or acts, a gentle swell while it listens or speaks. Grey when offline.
 -->
 <script lang="ts">
+  import src from "./kartam-mark.png";
+
   let { size = 22, mode = "idle" }: {
     size?: number;
     mode?: "idle" | "offline" | "listening" | "thinking" | "speaking";
   } = $props();
 </script>
 
-<svg
-  class="mark {mode}"
-  width={size}
-  height={size}
-  viewBox="0 0 64 64"
-  aria-hidden="true"
->
-  <g
-    fill="none"
-    stroke="currentColor"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    stroke-width="7.5"
-  >
-    <path class="stroke s1" pathLength="1" d="M19 13v38" />
-    <path class="stroke s2" pathLength="1" d="M45 13 27 32l12.5 12.5" />
-  </g>
-  <circle class="ripple" cx="47" cy="51" r="4.8" />
-  <circle class="dot" cx="47" cy="51" r="4.8" />
-</svg>
+<img class="mark {mode}" {src} width={size} height={size} alt="" aria-hidden="true" draggable="false" />
 
 <style>
   .mark {
     display: block;
     flex: none;
-    overflow: visible;
+    user-select: none;
+    -webkit-user-drag: none;
+    transition:
+      filter 0.3s ease,
+      opacity 0.3s ease;
   }
-  .mark {
-    color: var(--ink, #1c1c1e);
-  }
-  .dot {
-    fill: var(--dot, #c8642e);
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-  .ripple {
-    fill: none;
-    stroke: var(--dot, #c8642e);
-    stroke-width: 3;
-    opacity: 0;
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-
   .offline {
     filter: grayscale(1);
     opacity: 0.45;
   }
-
-  .idle .dot {
-    animation: breathe 3.2s ease-in-out infinite;
+  .thinking {
+    animation: turn 2.4s linear infinite;
+  }
+  .listening {
+    animation: swell 1.2s ease-in-out infinite;
+  }
+  .speaking {
+    animation: swell 0.7s ease-in-out infinite;
   }
 
-  .listening .dot {
-    animation: beat 1.1s ease-in-out infinite;
+  @keyframes turn {
+    to {
+      transform: rotate(360deg);
+    }
   }
-  .listening .ripple {
-    animation: ripple 1.1s ease-out infinite;
-  }
-
-  .thinking .stroke {
-    stroke-dasharray: 0.62 0.38;
-    animation: trace 1.4s linear infinite;
-  }
-  .thinking .s2 {
-    animation-delay: -0.35s;
-  }
-  .thinking .dot {
-    animation: beat 1.4s ease-in-out infinite;
-  }
-
-  .speaking .dot {
-    animation: hop 0.42s ease-in-out infinite alternate;
-  }
-
-  @keyframes breathe {
+  @keyframes swell {
     50% {
-      transform: scale(0.8);
-      opacity: 0.75;
-    }
-  }
-  @keyframes beat {
-    50% {
-      transform: scale(1.25);
-    }
-  }
-  @keyframes ripple {
-    from {
-      transform: scale(1);
-      opacity: 0.8;
-    }
-    to {
-      transform: scale(3.4);
-      opacity: 0;
-    }
-  }
-  @keyframes trace {
-    to {
-      stroke-dashoffset: -1;
-    }
-  }
-  @keyframes hop {
-    to {
-      transform: translate(0, -5px) scale(1.12);
+      transform: scale(1.12) rotate(12deg);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .mark *,
     .mark {
       animation: none !important;
     }

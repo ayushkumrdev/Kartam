@@ -26,6 +26,17 @@ Decisions already made:
 - Planner plans several steps per call over a compact numbered element list; never one LLM call
   per keystroke.
 - Modes: Auto / Dictation / Command (dictated text must never be executed as a command).
+- **Where it runs:** the Kartam server runs on BharatGen's NeSA servers at IIT Bombay as Docker
+  containers behind nginx (TLS). One service (modular monolith), stateless across connections:
+  a WebSocket session lives on one replica. Kubernetes only when one host or manual rollouts
+  stop being enough; the stateless design keeps that move cheap.
+- **Identity:** Google OAuth (desktop app signs in through the system browser, PKCE + loopback
+  redirect); the server verifies the Google ID token and issues its own short-lived tokens.
+  Replaces the per-device keys below once built. Mancha keys stay on the server only.
+- **Monitoring:** Prometheus scrapes `/metrics` (stage latency, task outcome, Mancha latency and
+  errors per model). No audio or screen text in metrics or logs.
+- **Brand:** the six-petal mark in `docs/brand/` (source artwork `kartam-logo-original.webp`;
+  `make_icons.py` regenerates every icon and the overlay image).
 
 ## Models (Mancha, OpenAI-compatible)
 

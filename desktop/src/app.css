@@ -1,6 +1,6 @@
 /* Kartam overlay: one small pill at the bottom of the screen that grows only while Kartam is
    doing something, and a card above it for what was said. Greyish white, charcoal type,
-   hairline borders, soft neutral shadows. One accent only: the saffron dot of the mark. */
+   hairline borders, soft neutral shadows. The only colour is the Kartam mark itself. */
 
 :root {
   --surface: #fbfbfa;
@@ -10,7 +10,6 @@
   --ink: #1c1c1e;
   --muted: #6b6b70;
   --faint: #a1a1a6;
-  --dot: #c8642e;
   --red: #c0392b;
   --shadow: 0 1px 2px rgba(20, 20, 22, 0.06), 0 8px 24px -8px rgba(20, 20, 22, 0.18);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
