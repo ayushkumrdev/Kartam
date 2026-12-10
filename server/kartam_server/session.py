@@ -194,6 +194,13 @@ class Session:
                 # question timed out) is never a task: never hand it to the planner.
                 route = "ack"
                 await self._finish(True, phrase("ok", self.lang), route)
+            elif not plan and _CLOCK.search(text):
+                # Facts the clock knows exactly: never ask a model (Param said "December
+                # twenty sixth" on 10 December with the right date in its prompt).
+                route = "clock"
+                said = _clock_answer(text)
+                await self._finish(True, said, route, follow_up=True)
+                self.conversation.append((text, said))
             elif not plan and _LIVE.search(text):
                 # Weather, news, scores, prices change: show the live answer, never guess.
                 route = "live"
@@ -325,6 +332,21 @@ def _now() -> str:
     # The user's clock, not the server's: Kartam's users are in India.
     t = datetime.now(IST)
     return t.strftime("%A %d %B %Y, %I:%M %p IST")
+
+
+_CLOCK = re.compile(
+    r"(?:what(?:'s| is)? (?:the )?(?:date|day|time)|what day is|today'?s date|current time|"
+    r"time (?:is it|now)|(?:aaj|abhi) (?:kya|kaun sa|kaunsa) (?:date|din|time|tarikh|samay)|"
+    r"kitne baje|kya (?:time|samay) (?:hua|hai)|tarikh kya|kaun sa din|"
+    r"आज (?:क्या|कौन सा) (?:तारीख|दिन)|कितने बजे|क्या समय)", re.IGNORECASE)
+
+
+def _clock_answer(text: str) -> str:
+    t = datetime.now(IST)
+    hour = t.strftime("%I:%M %p").lstrip("0")
+    if re.search(r"time|baje|samay|बजे|समय", text, re.IGNORECASE):
+        return f"It's {hour}."
+    return f"Today is {t.strftime('%A')}, {t.day} {t.strftime('%B %Y')}."
 
 
 def _describe(action: Action) -> str:

@@ -252,3 +252,12 @@ async def test_talk_goes_to_the_talker_and_tasks_to_the_planner():
     await run(d, "download my electricity bill")
     assert len(planner.contexts) == 1
     assert planner.contexts[0].conversation == [("tell me a joke", "chat: tell me a joke")]
+
+
+async def test_date_and_time_come_from_the_clock_not_a_model():
+    for q in ("what's the date today", "aaj kya date hai", "what time is it", "kitne baje hain"):
+        d = FakeDesktop()
+        d.session = Session(d.send, NoAsr(), ChatPlanner(), talker=FakeTalker())
+        await run(d, q)
+        assert d.done[-1].route == "clock", q
+        assert d.done[-1].text.startswith(("Today is", "It's")), q
