@@ -12,11 +12,12 @@ class Settings(BaseSettings):
     port: int = 8765
     auth_token: str | None = None  # required in production; clients send it as ?token=
 
-    planner_url: str | None = None  # e.g. http://gpu-node-1:8000 (vLLM serving Param2)
-    planner_model: str = "param2-17b"
+    planner_url: str | None = None  # Mancha: https://llm-dev-mancha.bharatgen.dev
+    planner_model: str = "bharatgen-param"
     planner_api_key: str = "EMPTY"  # set via KARTAM_PLANNER_API_KEY; never commit it
-    asr_url: str | None = None  # e.g. http://gpu-node-2:8001
-    asr_model: str = "whisper-large-v3-turbo"
+    asr_url: str | None = None  # Mancha, same base URL
+    asr_model: str = "shrutam-2.5"
+    asr_language: str | None = "hi"  # Shrutam language hint; empty to auto-detect
     asr_api_key: str = "EMPTY"  # set via KARTAM_ASR_API_KEY; never commit it
 
     action_timeout_s: float = 10.0

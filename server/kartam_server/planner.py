@@ -7,10 +7,12 @@ be one valid action from the fixed tool set, so the planner can never invent an 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Protocol
 
 import httpx
+from pydantic import ValidationError
 
 from .protocol import Action, ScreenSummary, Tool
 
@@ -67,37 +69,75 @@ class NullPlanner:
         return Action(tool=Tool.DONE, args={"say": msg, "ok": False}, say=msg)
 
 
+_JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
+
+
+def parse_action(content: str) -> Action:
+    """Pull the action out of a model reply, even if it wrapped the JSON in prose or fences."""
+    m = _JSON_OBJECT.search(content or "")
+    if not m:
+        raise ValueError("no JSON object in reply")
+    data = json.loads(m.group(0))
+    return Action.model_validate(data)
+
+
 class OpenAIPlanner:
-    """Param2 (or any model) on vLLM's OpenAI-compatible server."""
+    """Param2 through Mancha (or any OpenAI-compatible server, e.g. vLLM).
 
-    def __init__(self, base_url: str, model: str, api_key: str = "EMPTY", timeout: float = 8.0):
+    Asks for schema-constrained output first. If the server rejects `response_format`, it falls
+    back to plain JSON instructions for the rest of the process, and still validates every reply
+    against the fixed tool set: an invalid reply is retried once, then turned into a question.
+    """
+
+    def __init__(self, base_url: str, model: str, api_key: str = "EMPTY", timeout: float = 8.0,
+                 transport: httpx.AsyncBaseTransport | None = None):
         self.model = model
+        self.structured = True  # flips to False if the server rejects response_format
         self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
-                                        headers={"Authorization": f"Bearer {api_key}"})
+                                        headers={"Authorization": f"Bearer {api_key}"},
+                                        transport=transport)
 
-    def _messages(self, ctx: PlannerContext) -> list[dict]:
+    def _messages(self, ctx: PlannerContext, extra: str | None = None) -> list[dict]:
         screen = ctx.screen.model_dump_json(exclude_none=True) if ctx.screen else "{}"
         history = "\n".join(
             f"{i + 1}. {s.action.tool.value} {json.dumps(s.action.args, ensure_ascii=False)}"
             f" -> {'ok' if s.ok else 'failed: ' + (s.error or '?')}"
             for i, s in enumerate(ctx.history)
         ) or "(none yet)"
+        # Fixed prefix first and identical in every call, so the server can cache it.
+        system = SYSTEM_PROMPT + "\n\nAction JSON schema:\n" + json.dumps(ACTION_SCHEMA)
+        if not self.structured:
+            system += "\n\nReply with ONLY the JSON object. No prose, no code fences."
         user = (f"Command: {ctx.command}\nReply language: {ctx.reply_language}\n"
                 f"Steps so far:\n{history}\n<screen>{screen}</screen>")
-        return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+        msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        if extra:
+            msgs.append({"role": "user", "content": extra})
+        return msgs
+
+    async def _call(self, ctx: PlannerContext, extra: str | None = None) -> str:
+        body = {"model": self.model, "messages": self._messages(ctx, extra),
+                "temperature": 0, "max_tokens": 300}
+        if self.structured:
+            body["response_format"] = {"type": "json_schema",
+                                       "json_schema": {"name": "action", "schema": ACTION_SCHEMA}}
+        r = await self.client.post("/v1/chat/completions", json=body)
+        if self.structured and r.status_code in (400, 422):
+            self.structured = False  # server doesn't support it; don't ask again
+            return await self._call(ctx, extra)
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"]["content"] or ""
 
     async def next_action(self, ctx: PlannerContext) -> Action:
-        r = await self.client.post(
-            "/v1/chat/completions",
-            json={
-                "model": self.model,
-                "messages": self._messages(ctx),
-                "temperature": 0,
-                "max_tokens": 256,
-                "response_format": {"type": "json_schema",
-                                    "json_schema": {"name": "action", "schema": ACTION_SCHEMA}},
-            },
-        )
-        r.raise_for_status()
-        content = r.json()["choices"][0]["message"]["content"]
-        return Action.model_validate_json(content)
+        content = await self._call(ctx)
+        try:
+            return parse_action(content)
+        except (ValueError, ValidationError) as e:
+            retry = (f"Your last reply was not a valid action ({str(e)[:200]}). "
+                     "Reply again with ONLY one JSON action from the schema.")
+            try:
+                return parse_action(await self._call(ctx, retry))
+            except (ValueError, ValidationError):
+                q = ("मैं समझ नहीं पाया, फिर से बताइए?" if ctx.reply_language == "hi"
+                     else "I didn't understand. Could you say that again?")
+                return Action(tool=Tool.ASK_USER, args={"question": q, "kind": "free"}, say=q)

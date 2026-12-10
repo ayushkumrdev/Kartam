@@ -30,12 +30,15 @@ def pcm16_to_wav(pcm: bytes, sample_rate: int) -> bytes:
 
 class OpenAICompatibleAsr:
     """Any server exposing /v1/audio/transcriptions: vLLM (Whisper), faster-whisper-server,
-    or our own wrapper around IndicConformer / Shrutam."""
+    Mancha (Shrutam), or our own wrapper around IndicConformer."""
 
-    def __init__(self, base_url: str, model: str, api_key: str = "EMPTY", timeout: float = 10.0):
+    def __init__(self, base_url: str, model: str, api_key: str = "EMPTY", timeout: float = 10.0,
+                 language: str | None = None, transport: httpx.AsyncBaseTransport | None = None):
         self.model = model
+        self.language = language  # e.g. "hi"; None lets the model detect it
         self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
-                                        headers={"Authorization": f"Bearer {api_key}"})
+                                        headers={"Authorization": f"Bearer {api_key}"},
+                                        transport=transport)
 
     async def transcribe(self, audio: bytes, codec: str, sample_rate: int) -> str:
         if codec == "pcm16":
@@ -45,7 +48,8 @@ class OpenAICompatibleAsr:
         r = await self.client.post(
             "/v1/audio/transcriptions",
             files={"file": (name, data, mime)},
-            data={"model": self.model, "temperature": "0"},
+            data={"model": self.model, "temperature": "0",
+                  **({"language": self.language} if self.language else {})},
         )
         r.raise_for_status()
         return r.json()["text"].strip()

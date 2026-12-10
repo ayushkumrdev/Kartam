@@ -20,7 +20,8 @@ from .session import Session
 log = structlog.get_logger()
 app = FastAPI(title="Kartam gateway", version=__version__)
 
-asr = (OpenAICompatibleAsr(settings.asr_url, settings.asr_model, settings.asr_api_key)
+asr = (OpenAICompatibleAsr(settings.asr_url, settings.asr_model, settings.asr_api_key,
+                           language=settings.asr_language or None)
        if settings.asr_url else NoAsr())
 planner = (OpenAIPlanner(settings.planner_url, settings.planner_model,
                          settings.planner_api_key) if settings.planner_url
