@@ -106,3 +106,11 @@ def test_a_bare_domain_becomes_a_link():
 
     a = parse_actions('{"steps": [{"tool": "open_url", "args": {"url": "mail.google.com"}}]}')[0]
     assert a.args["url"] == "https://mail.google.com"
+
+
+def test_the_planner_can_never_click_a_point():
+    from kartam_server.planner import parse_actions
+
+    a = parse_actions('{"steps": [{"tool": "click", "args": {"target": '
+                      '{"point": [500, 500], "description": "OK"}}}]}')[0]
+    assert a.target() == {"description": "OK"}

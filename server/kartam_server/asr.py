@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import asyncio
 import io
-import time
 import wave
 from collections.abc import Callable, Sequence
 from typing import Protocol
@@ -27,7 +26,7 @@ import httpx
 import structlog
 
 from .matcher import match, normalize
-from .metrics import MODEL_FAILURES, MODEL_SECONDS, failure_reason
+from .models import mancha_client, post_once
 
 log = structlog.get_logger()
 
@@ -73,9 +72,7 @@ class OpenAICompatibleAsr:
                  language: str | None = None, transport: httpx.AsyncBaseTransport | None = None):
         self.model = model
         self.language = language  # e.g. "hi"; None lets the model detect it
-        self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
-                                        headers={"Authorization": f"Bearer {api_key}"},
-                                        transport=transport)
+        self.client = mancha_client(base_url, api_key, timeout, transport)
 
     async def transcribe(self, audio: bytes, codec: str, sample_rate: int,
                          languages: Sequence[str] | None = None) -> str:
@@ -83,19 +80,13 @@ class OpenAICompatibleAsr:
             data, name, mime = pcm16_to_wav(audio, sample_rate), "audio.wav", "audio/wav"
         else:
             data, name, mime = audio, "audio.ogg", "audio/ogg"
-        t0 = time.perf_counter()
-        try:
-            r = await self.client.post(
-                "/v1/audio/transcriptions",
-                files={"file": (name, data, mime)},
-                data={"model": self.model, "temperature": "0",
-                      **({"language": self.language} if self.language else {})},
-            )
-            r.raise_for_status()
-        except httpx.HTTPError as e:
-            MODEL_FAILURES.labels(self.model, failure_reason(e)).inc()
-            raise
-        MODEL_SECONDS.labels(self.model).observe(time.perf_counter() - t0)
+        r = await post_once(
+            self.client, "/v1/audio/transcriptions", self.model,
+            files={"file": (name, data, mime)},
+            data={"model": self.model, "temperature": "0",
+                  **({"language": self.language} if self.language else {})},
+        )
+        r.raise_for_status()
         text = r.json()["text"].strip()
         return "" if text.casefold() in NOT_SPEECH else text
 

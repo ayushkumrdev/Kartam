@@ -65,6 +65,11 @@ class Action(BaseModel):
     say: str | None = None  # short spoken line while/after acting
     needs_confirmation: bool = False
 
+    def target(self) -> dict[str, Any]:
+        """args["target"] as a dict; {} when absent or when a model wrote something else."""
+        t = self.args.get("target")
+        return t if isinstance(t, dict) else {}
+
 
 # ── Client → server ─────────────────────────────────────────────────────────────────────────
 

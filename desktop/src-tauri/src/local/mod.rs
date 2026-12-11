@@ -196,16 +196,17 @@ impl Runtime {
 
     /// Run one action after the laptop's own safety checks. Blocking.
     pub fn run_action(&self, action: &Action) -> Outcome {
-        let confirmed = matches!(safety::check(action), Verdict::Confirm);
-        let verdict = self.state().gate.enforce(action);
-        if let Err(msg) = verdict {
-            log::warn!("laptop safety refused {:?}: {msg}", action.tool);
-            return Outcome::fail(msg);
-        }
+        let used_yes = match self.state().gate.enforce(action) {
+            Ok(used) => used,
+            Err(msg) => {
+                log::warn!("laptop safety refused {:?}: {msg}", action.tool);
+                return Outcome::fail(msg);
+            }
+        };
         let out = tools::execute(action);
         // Nothing was clicked, so the user's yes was not used: it stands for the same click
         // by sight that the server tries next.
-        if confirmed && !out.ok && out.error.as_deref() == Some("not_found") {
+        if used_yes && !out.ok && out.error.as_deref() == Some("not_found") {
             self.state().gate.give_back();
         }
         out
@@ -369,8 +370,7 @@ impl Runtime {
             self.emit_status("acting", action.say.as_deref());
             let out = self.run_action(action);
             if !out.ok {
-                let failed = phrase("failed", &self.lang(), &[]);
-                return Some((false, out.error.filter(|e| !e.is_empty()).unwrap_or(failed)));
+                return Some((false, spoken_error(out.error.as_deref(), &self.lang())));
             }
             if action.tool == Tool::ReadScreen {
                 let text = out.data.as_ref().and_then(|d| d.get("text")).and_then(|t| t.as_str());
@@ -381,5 +381,30 @@ impl Runtime {
         }
         let said = plan.actions.iter().rev().find_map(|a| a.say.clone());
         Some((true, said.unwrap_or_else(|| phrase("done", &self.lang(), &[]))))
+    }
+}
+
+/// What to say for a failed step: the tools' codes ("not_found", "no_selection") become
+/// phrases in the user's language; their other messages are already sentences.
+fn spoken_error(error: Option<&str>, lang: &str) -> String {
+    match error.unwrap_or_default() {
+        "" => phrase("failed", lang, &[]),
+        e if e.starts_with("not_found") => phrase("not_found", lang, &[]),
+        "no_selection" => phrase("no_selection", lang, &[]),
+        e => e.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod spoken_tests {
+    use super::spoken_error;
+
+    #[test]
+    fn codes_become_sentences() {
+        assert_eq!(spoken_error(Some("not_found"), "en"), "I couldn't find that on the screen.");
+        assert_eq!(spoken_error(Some("no_selection"), "hi"), "पहले टेक्स्ट चुनिए, फिर से कहिए।");
+        assert_eq!(spoken_error(None, "en"), super::phrase("failed", "en", &[]));
+        let sentence = "Passwords and codes are for you to type. I'll wait.";
+        assert_eq!(spoken_error(Some(sentence), "hi"), sentence);
     }
 }

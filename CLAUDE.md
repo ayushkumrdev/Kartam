@@ -146,7 +146,11 @@ job, not on Linux or macOS. Before pushing Windows code, check API signatures ag
 - Every new matcher rule gets a test case (English, Hinglish and Devanagari where it applies).
 - Speech replies stay short; English by default (`reply_language`), Hindi speech understood.
 - Silent on success: never say done / opened X / ok / stopped. Speak only answers the user asked
-  for, questions Kartam must ask, and failures. The pill shows the rest.
+  for, questions Kartam must ask, and failures. The pill shows the rest. A model's "Opened
+  Notepad" / "हो गया" is caught (`session._is_confirmation`: short, no number or question, a
+  done-verb); anything else it says is treated as an answer and spoken.
+- Failures are spoken as sentences: the device's codes (`not_found`, `no_selection`) become
+  phrases on both sides; a crash or every model down still ends the command with "failed".
 - Conversation: listening ends on a ~0.9 s pause (`audio.rs` Endpointer); after a chat answer
   or a question the overlay listens again by itself. Silence is never sent to the recogniser.
 - A bare yes/no/ok with no question pending is routed "dismiss": acknowledged, nothing else.
@@ -194,8 +198,9 @@ that work today, preferences (spoken answers, sound cues, reduce motion), shortc
    action; a click re-checks the name at that point (`a55601d`).
    OCR (2026-12-11, `tools/ocr.rs`): when the list has fewer than 8 things, and on `look`,
    Windows' OCR reads the window in front and adds each line no listed control already covers
-   as a `text` element (clickable by number). Measured on this machine: capture 30 ms, OCR
-   100 ms; that window had only 5 UIA elements.
+   as a `text` element (clickable by number). Measured on this machine, optimized build
+   (2026-12-11): capture 20-25 ms, OCR 100-250 ms for 9-35 lines, the PNG for the vision model
+   80 ms (a debug build takes ~0.9 s for the PNG: not representative).
    Left, in this order:
    - Measure Electron/Chromium apps (Claude, Slack, VS Code): they may expose only part of their
      tree until accessibility is switched on.
@@ -224,8 +229,10 @@ that work today, preferences (spoken answers, sound cues, reduce motion), shortc
    it; PNG, longer side ≤ 1600 px; in memory only) → `vision.py` asks Patram (then Qwen) where
    it is → the device clicks there if that window is still in front. The device judges what
    is under the point with UIA and its own safety rules (a point on "Send" needs a yes); a yes
-   for a click that found nothing stands for the click by sight. The planner can click by
-   `description` for things the list lacks. `look` also runs OCR.
+   for a click that found nothing stands for the click by sight. A point is good for one
+   click within 20 s of its picture; points in the planner's replies are dropped (it never
+   saw the picture). The planner can click by `description` for things the list lacks; with
+   the switch off it is told why that failed. `look` also runs OCR.
    Left: the screen parser; measure pointing on dense screens; a verify step after a click by
    sight; DPI and several monitors (the app is per-monitor DPI aware, so rectangles are
    physical pixels; untested on a second monitor). Target design

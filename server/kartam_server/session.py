@@ -53,14 +53,29 @@ from .vision import NoPointer, Pointer
 
 log = structlog.get_logger()
 IST = timezone(timedelta(hours=5, minutes=30))
-# "Done", "Opened Notepad", "Maine list bana di": a finished task is silent (CLAUDE.md), even
-# when the model forgets. gemma-4-31b said "Maine Notepad mein shopping list bana di"
-# (2026-12-11). Shown on the pill instead.
-_CONFIRMATION = re.compile(
-    r"^(?:done|ok(?:ay)?|sure|opened|opening|i(?:'ve| have)|it(?:'s| is) (?:done|open)"
-    r"|here (?:it|you)|maine|main ne|ho gaya|ho gayi|kar diya|kar di|मैंने|हो गया|हो गई"
-    r"|कर दिया|कर दी|खोल दिया)(?![\w\u0900-\u097f])",  # \b misses Devanagari vowel signs
+# Words that only report a finished action. A finished task is silent (CLAUDE.md), even when
+# the model forgets: gemma-4-31b said "Maine Notepad mein shopping list bana di" (2026-12-11).
+_DID = re.compile(
+    r"(?<![\w\u0900-\u097f])(?:done|opened|closed|created|made|typed|wrote|written|saved|sent"
+    r"|played|paused|started|launched|searched|copied|pasted|selected|bookmarked|zoomed"
+    r"|bana di|bana diya|kar di|kar diya|khol di|khol diya|likh di|likh diya|ho gaya|ho gayi"
+    r"|बना दी|बना दिया|कर दी|कर दिया|खोल दी|खोल दिया|लिख दी|लिख दिया|हो गया|हो गई)"
+    r"(?![\w\u0900-\u097f])",  # \b misses Devanagari vowel signs
     re.IGNORECASE)
+
+
+def _is_confirmation(said: str) -> bool:
+    """"Opened Notepad", "हो गया": shown on the pill, not spoken. Anything with a number or a
+    question, or longer than a short sentence, is an answer the user wants to hear."""
+    return (0 < len(said.split()) <= 10 and "?" not in said
+            and not any(c.isdigit() for c in said) and bool(_DID.search(said)))
+
+
+def _repeats(history: list[Step], action: Action) -> bool:
+    """The same step a third time in a row: the planner is stuck."""
+    recent = [s.action for s in history[-2:]]
+    return len(recent) == 2 and all(a.tool == action.tool and a.args == action.args
+                                    for a in recent)
 Send = Callable[[object], Awaitable[None]]
 
 
@@ -229,11 +244,22 @@ class Session:
         except safety.Blocked as e:
             await self._finish(False, str(e), route)
         except TaskFailed as e:
-            await self._finish(False, str(e) or phrase("failed", self.lang), route)
+            await self._finish(False, self._spoken(str(e)), route)
+        except Exception:  # noqa: BLE001 — a bug, or every model down: say so, never hang
+            log.exception("command_crashed", route=route)
+            await self._finish(False, phrase("failed", self.lang), route)
         finally:
             seconds = time.perf_counter() - t0
             COMMAND_SECONDS.labels(route).observe(seconds)
             log.info("command_done", route=route, ms=round(seconds * 1000))
+
+    def _spoken(self, error: str) -> str:
+        """What to say for a failure: the device's codes become phrases in the user's language;
+        its other messages ("Passwords and codes are for you to type") are already sentences."""
+        for code in ("not_found", "no_selection"):
+            if error.startswith(code):
+                return phrase(code, self.lang)
+        return error or phrase("failed", self.lang)
 
     def _planner_context(self, text: str) -> PlannerContext:
         return PlannerContext(command=text, reply_language=self.lang, screen=self.screen,
@@ -296,55 +322,58 @@ class Session:
 
     async def _plan_loop(self, text: str, ctx: PlannerContext | None = None,
                          first: asyncio.Task | None = None) -> None:
+        """Ask the planner for the next steps and run them until it says done. The cap counts
+        steps taken, not planner calls; every call either finishes or takes a step."""
         ctx = ctx or self._planner_context(text)
-        ran = 0  # computer steps taken; the cap counts steps, not planner calls
-        for _ in range(self.max_planner_steps):
+        while len(ctx.history) < self.max_planner_steps:
             await self.send(Status(state=State.THINKING))
-            if first is not None:
-                steps, first = await first, None
-            else:
-                steps = await self._next_steps(ctx)
+            steps = await (first if first is not None else self._next_steps(ctx))
+            first = None
             for i, action in enumerate(steps):
                 if action.tool == Tool.DONE:
-                    ok = action.args.get("ok", True)
-                    # Success says nothing unless the planner has an answer the user asked for.
-                    said = action.args.get("say") or action.say
-                    said = said or ("" if ok else phrase("failed", self.lang))
-                    # An answer with no computer step is conversation: the desktop listens
-                    # again after speaking it, so the user can just carry on talking.
-                    chat = not ctx.history and bool(ok)
-                    if ok and ctx.history and _CONFIRMATION.match(said.strip()):
-                        await self._finish(True, "", "planner", shown=said)
-                        self.conversation.append((text, said))
-                        return
-                    await self._finish(bool(ok), said, "chat" if chat else "planner",
-                                       follow_up=chat)
-                    self.conversation.append((text, said))
-                    return
-                if i > 0 and (action.args.get("target") or {}).get("element") is not None:
+                    return await self._done(text, ctx, action)
+                if i > 0 and action.target().get("element") is not None:
                     break  # numbers from before the last step may point at something else now
-                recent = [s.action for s in ctx.history[-2:]]
-                if len(recent) == 2 and all(a.tool == action.tool and a.args == action.args
-                                            for a in recent):
-                    raise TaskFailed(phrase("failed", self.lang))  # stuck: the same step again
-                if ran >= self.max_planner_steps:
+                if _repeats(ctx.history, action) or len(ctx.history) >= self.max_planner_steps:
                     raise TaskFailed(phrase("failed", self.lang))
-                step = Step(action)
-                try:
-                    obs = await self._do(action)
-                    step.ok = True
-                    if action.tool == Tool.ASK_USER:
-                        step.reply = str((obs.data or {}).get("reply", ""))
-                    if summary := (obs.data or {}).get("summary"):
-                        await self._say(summary)
-                except TaskFailed as e:
-                    step.ok, step.error = False, str(e)
-                ran += 1
+                step = await self._step(action)
                 ctx.history.append(step)
                 ctx.screen = self.screen
                 if not step.ok or action.tool == Tool.ASK_USER:
                     break  # the planner decides what to do about a failure or an answer
         raise TaskFailed(phrase("failed", self.lang))
+
+    async def _step(self, action: Action) -> Step:
+        """Run one planner step. A failure is recorded for the planner to handle, not raised."""
+        step = Step(action)
+        try:
+            obs = await self._do(action)
+        except TaskFailed as e:
+            step.ok, step.error = False, str(e)
+            return step
+        step.ok = True
+        data = obs.data or {}
+        if action.tool == Tool.ASK_USER:
+            step.reply = str(data.get("reply", ""))
+        if summary := data.get("summary"):
+            await self._say(summary)
+        return step
+
+    async def _done(self, text: str, ctx: PlannerContext, action: Action) -> None:
+        """The planner says the task is finished, or impossible. Success is silent unless the
+        planner has an answer the user asked for."""
+        ok = action.args.get("ok", True) not in (False, "false", 0)
+        said = str(action.args.get("say") or action.say or "")
+        if not ok:
+            said = said or phrase("failed", self.lang)
+        self.conversation.append((text, said))
+        if ok and not ctx.history:
+            # No computer step: it was conversation. The desktop listens again after it.
+            await self._finish(True, said, "chat", follow_up=True)
+        elif ok and _is_confirmation(said):
+            await self._finish(True, "", "planner", shown=said)
+        else:
+            await self._finish(ok, said, "planner")
 
     # ── Actions ─────────────────────────────────────────────────────────────────────────────
 
@@ -362,9 +391,12 @@ class Session:
         if obs.screen:
             self.screen = obs.screen
         if not obs.ok and obs.error == "not_found" and action.tool == Tool.CLICK:
-            obs = await self._click_by_sight(action) or obs
-        if not obs.ok and obs.error == "no_selection":
-            raise TaskFailed(phrase("no_selection", self.lang))
+            seen = await self._click_by_sight(action)
+            if seen is not None:
+                obs = seen
+            elif not self.vision:
+                # Tell the planner why, so it clicks by number or asks instead of retrying.
+                obs.error = "not_found (looking at the screen is switched off by the user)"
         if not obs.ok:
             raise TaskFailed(obs.error or "")
         if action.tool == Tool.READ_SCREEN and obs.data and obs.data.get("text"):
@@ -384,7 +416,7 @@ class Session:
         """The tree had no match: with the user's vision switch on, a picture of the window,
         the vision model points, the device clicks there. The device checks the window is still
         the one in the picture and judges what is under the point with its own safety rules."""
-        t = action.args.get("target") or {}
+        t = action.target()
         what = " ".join(str(t[k]) for k in ("description", "name", "name_contains", "role")
                         if t.get(k))
         if not (self.vision and what) or t.get("element") is not None:

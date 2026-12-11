@@ -42,7 +42,7 @@ def element_label(screen_text: str | None, n: object) -> str:
 
 
 def _target_text(action: Action, screen_text: str | None = None) -> str:
-    t = action.args.get("target") or {}
+    t = action.target()
     parts = [str(t.get(k) or "") for k in ("name", "name_contains", "description")]
     # A click by number is judged by what that number is.
     parts.append(element_label(screen_text, t.get("element")))

@@ -13,7 +13,7 @@ from typing import Protocol
 import httpx
 import structlog
 
-from .models import ModelChain, post_chat
+from .models import ModelChain, mancha_client, post_chat
 
 log = structlog.get_logger()
 
@@ -46,9 +46,7 @@ class ManchaTranslator:
     def __init__(self, base_url: str, api_key: str, chain: ModelChain, timeout: float = 15.0,
                  transport: httpx.AsyncBaseTransport | None = None):
         self.chain = chain
-        self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
-                                        headers={"Authorization": f"Bearer {api_key}"},
-                                        transport=transport)
+        self.client = mancha_client(base_url, api_key, timeout, transport)
 
     async def translate(self, text: str, to: str) -> str | None:
         language = NAMES.get(to)

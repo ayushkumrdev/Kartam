@@ -43,7 +43,12 @@ asr = build_asr(settings.asr_url, settings.asr_api_key, settings.asr_model,
                 settings.asr_languages, settings.asr_fallback_model, settings.asr_timeout_s)
 # One chain per primary model, shared, so a model that failed for the planner is skipped by
 # chat and summaries too.
-_fallbacks = [m.strip() for m in settings.text_fallback_models.split(",") if m.strip()]
+def _names(csv: str) -> list[str]:
+    """"gemma-4-31b, Qwen3.8-27B" → ["gemma-4-31b", "Qwen3.8-27B"]."""
+    return [m.strip() for m in csv.split(",") if m.strip()]
+
+
+_fallbacks = _names(settings.text_fallback_models)
 _chat_model = settings.chat_model or settings.planner_model
 text_models = ModelChain([settings.planner_model, *_fallbacks])
 chat_models = (text_models if _chat_model == settings.planner_model
@@ -59,9 +64,9 @@ router = (EnsembleRouter(settings.planner_url, settings.planner_api_key, _router
                          chain=(text_models if _router_model == settings.planner_model
                                 else ModelChain([_router_model, *_fallbacks])))
           if settings.planner_url else FixedRouter())
-_vision_fallbacks = [m.strip() for m in settings.vision_fallback_models.split(",") if m.strip()]
 pointer = (ManchaPointer(settings.planner_url, settings.planner_api_key,
-                         ModelChain([settings.vision_model, *_vision_fallbacks]))
+                         ModelChain([settings.vision_model,
+                                     *_names(settings.vision_fallback_models)]))
            if settings.planner_url else NoPointer())
 translator = (ManchaTranslator(settings.planner_url, settings.planner_api_key,
                                ModelChain([settings.translate_model, *_fallbacks]))

@@ -8,7 +8,15 @@ import httpx
 
 from kartam_server.models import ModelChain
 from kartam_server.planner import NullPlanner
-from kartam_server.protocol import Action, ActionMsg, Done, Observation, Prefs, Tool
+from kartam_server.protocol import (
+    Action,
+    ActionMsg,
+    Done,
+    Observation,
+    Prefs,
+    Tool,
+    Transcript,
+)
 from kartam_server.session import Session
 from kartam_server.vision import ManchaPointer, parse_point
 
@@ -98,7 +106,7 @@ def _session(pointer, vision):
 async def test_not_found_by_name_is_found_by_sight_when_allowed():
     pointer = FixedPointer((910, 40))
     d = _session(pointer, vision=True)
-    await d.session.on_message(_transcript("settings wala icon dabao"))
+    await d.session.on_message(Transcript(text="settings wala icon dabao"))
     await d.session.task
     assert [a.tool for a in d.actions] == [Tool.CLICK, Tool.CAPTURE, Tool.CLICK]
     assert d.actions[-1].args["target"] == {"point": [910, 40], "description": "the gear icon"}
@@ -109,14 +117,14 @@ async def test_not_found_by_name_is_found_by_sight_when_allowed():
 async def test_no_picture_is_ever_taken_with_vision_off():
     pointer = FixedPointer((910, 40))
     d = _session(pointer, vision=False)
-    await d.session.on_message(_transcript("settings wala icon dabao"))
+    await d.session.on_message(Transcript(text="settings wala icon dabao"))
     await d.session.task
     assert Tool.CAPTURE not in [a.tool for a in d.actions] and not pointer.asked
 
 
 async def test_nothing_is_clicked_when_the_model_sees_nothing():
     d = _session(FixedPointer(None), vision=True)
-    await d.session.on_message(_transcript("settings wala icon dabao"))
+    await d.session.on_message(Transcript(text="settings wala icon dabao"))
     await d.session.task
     assert [a.tool for a in d.actions] == [Tool.CLICK, Tool.CAPTURE]
 
@@ -127,8 +135,3 @@ async def test_the_vision_switch_comes_from_the_device():
     await s.on_message(Prefs(vision=True))
     assert s.vision
 
-
-def _transcript(text):
-    from kartam_server.protocol import Transcript
-
-    return Transcript(text=text)

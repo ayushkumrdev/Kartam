@@ -1,5 +1,7 @@
 import asyncio
 
+import httpx
+
 from kartam_server.asr import NoAsr
 from kartam_server.planner import NullPlanner
 from kartam_server.protocol import (
@@ -434,3 +436,74 @@ async def test_an_answer_the_user_asked_for_is_spoken():
     d.session = Session(d.send, NoAsr(), planner, action_timeout=1)
     await run(d, "when does the train leave")
     assert d.done[-1].text == "The train leaves at 6:40"
+
+
+def test_only_reports_of_a_finished_action_are_kept_quiet():
+    from kartam_server.session import _is_confirmation
+
+    for quiet in ["Done!", "Opened Notepad", "I have opened Notepad for you",
+                  "Maine Notepad mein shopping list bana di", "मैंने नोटपैड खोल दिया", "हो गया"]:
+        assert _is_confirmation(quiet), quiet
+    for answer in ["Okay, your train leaves at 6:40", "Sure, it is sunny in Pune today",
+                   "Which file should I open?", "The bill is ४५० rupees, already paid",
+                   "I found it: the meeting moved to Friday afternoon, and Priya will send the "
+                   "notes after it", ""]:
+        assert not _is_confirmation(answer), answer
+
+
+class CrashingPlanner:
+    async def next_action(self, ctx):
+        raise httpx.ConnectError("every model is down")
+
+
+async def test_a_command_always_ends_even_when_every_model_is_down():
+    d = FakeDesktop()
+    d.session = Session(d.send, NoAsr(), CrashingPlanner(), action_timeout=1)
+    await run(d, "make a shopping list")
+    assert d.done and not d.done[-1].ok and d.done[-1].text
+
+
+async def test_a_target_that_is_not_an_object_does_not_crash():
+    d = FakeDesktop(ok=False)
+    planner = StepsPlanner([_a(Tool.LOOK), _a(Tool.CLICK, target="the OK button")],
+                           [_a(Tool.DONE, say="", ok=False)])
+    d.session = Session(d.send, NoAsr(), planner, action_timeout=1)
+    await run(d, "press ok")
+    assert d.done[-1].text  # a failure is spoken, not a crash
+
+
+class NotFoundDesktop(FakeDesktop):
+    """Every action fails the way a click on something missing does."""
+
+    async def send(self, msg):
+        if isinstance(msg, ActionMsg):
+            self.actions.append(msg.action)
+            ans = Observation(action_id=msg.action_id, ok=False, error="not_found")
+            asyncio.get_running_loop().call_soon(
+                lambda: asyncio.ensure_future(self.session.on_message(ans)))
+        elif isinstance(msg, Done):
+            self.done.append(msg)
+
+
+async def test_device_codes_are_spoken_as_sentences():
+    d = NotFoundDesktop()
+    d.session = Session(d.send, NoAsr(), NullPlanner(), action_timeout=1)
+    await run(d, "click the OK button")
+    assert d.done[-1].text == "I couldn't find that on the screen."
+
+
+async def test_the_planner_hears_why_it_cannot_look():
+    errors = []
+
+    class Recording(StepsPlanner):
+        async def next_actions(self, ctx):
+            errors.extend(s.error for s in ctx.history)
+            return await super().next_actions(ctx)
+
+    d = NotFoundDesktop()
+    planner = Recording([_a(Tool.CLICK, target={"description": "the gear icon"})],
+                        [_a(Tool.DONE, say="", ok=False)])
+    d.session = Session(d.send, NoAsr(), planner, action_timeout=1)  # vision off
+    await run(d, "settings wala icon dabao")
+    assert errors == ["not_found (looking at the screen is switched off by the user)"]
+    assert Tool.CAPTURE not in [a.tool for a in d.actions]

@@ -214,12 +214,13 @@ impl ConfirmGate {
         }
     }
 
-    /// Run the laptop's checks. Err carries the reason to speak and report to the server.
-    pub fn enforce(&mut self, action: &Action) -> Result<(), String> {
+    /// Run the laptop's checks. Ok(true) when the action used up the user's yes; Err carries
+    /// the reason to speak and report to the server.
+    pub fn enforce(&mut self, action: &Action) -> Result<bool, String> {
         match check(action) {
-            Verdict::Allow => Ok(()),
+            Verdict::Allow => Ok(false),
             Verdict::Block(msg) => Err(msg),
-            Verdict::Confirm if self.take_yes() => Ok(()),
+            Verdict::Confirm if self.take_yes() => Ok(true),
             Verdict::Confirm => Err("This needs your yes first, and I didn't hear one.".into()),
         }
     }

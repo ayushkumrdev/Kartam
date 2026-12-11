@@ -35,6 +35,13 @@ pub fn encode_png(shot: &Shot, max_side: u32) -> anyhow::Result<(String, u32, u3
         (a, b.max(a + 1))
     };
     let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    if (w, h) == (sw, sh) {
+        // Small enough already: only BGRA → RGB.
+        for px in shot.bgra.chunks_exact(4).take((sw * sh) as usize) {
+            rgb.extend([px[2], px[1], px[0]]);
+        }
+        return finish_png(rgb, w, h);
+    }
     for y in 0..h {
         let (y0, y1) = span(y, h, sh);
         for x in 0..w {
@@ -52,14 +59,16 @@ pub fn encode_png(shot: &Shot, max_side: u32) -> anyhow::Result<(String, u32, u3
             rgb.extend([(r / n) as u8, (g / n) as u8, (b / n) as u8]);
         }
     }
+    finish_png(rgb, w, h)
+}
+
+fn finish_png(rgb: Vec<u8>, w: u32, h: u32) -> anyhow::Result<(String, u32, u32)> {
     let mut png = Vec::new();
-    {
-        let mut enc = png::Encoder::new(&mut png, w, h);
-        enc.set_color(png::ColorType::Rgb);
-        enc.set_depth(png::BitDepth::Eight);
-        enc.set_compression(png::Compression::Fast);
-        enc.write_header()?.write_image_data(&rgb)?;
-    }
+    let mut enc = png::Encoder::new(&mut png, w, h);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.set_compression(png::Compression::Fast);
+    enc.write_header()?.write_image_data(&rgb)?;
     Ok((base64::engine::general_purpose::STANDARD.encode(png), w, h))
 }
 
@@ -89,6 +98,19 @@ mod tests {
         assert_eq!((w, h), (800, 600));
         let png = base64::engine::general_purpose::STANDARD.decode(b64).unwrap();
         assert_eq!(&png[1..4], b"PNG");
+        // Colours survive both paths: BGRA (10, 20, 30) is RGB (30, 20, 10).
+        let mut small = shot(2, 2);
+        small.bgra = [10, 20, 30, 255].repeat(4);
+        let mut big = shot(4, 4);
+        big.bgra = [10, 20, 30, 255].repeat(16);
+        for (s, max) in [(small, 16), (big, 2)] {
+            let (b64, _, _) = encode_png(&s, max).unwrap();
+            let bytes = base64::engine::general_purpose::STANDARD.decode(b64).unwrap();
+            let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+            let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+            reader.next_frame(&mut buf).unwrap();
+            assert_eq!(&buf[..3], &[30, 20, 10]);
+        }
     }
 
     #[test]

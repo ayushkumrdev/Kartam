@@ -101,29 +101,44 @@ pub fn merge_text_lines(list: &mut Vec<Element>, lines: Vec<(String, (i32, i32, 
     }
 }
 
-/// The window and screen rectangle of the last picture sent to the vision model. A point the
-/// model gives is only good on that window, where it was then.
+/// The last picture sent to the vision model: which window, where it was, and when. A point
+/// the model gives is only good on that window, where it was then, once, and for a short while.
 static LAST_SHOT: std::sync::Mutex<Option<Shot>> = std::sync::Mutex::new(None);
 
-/// A window handle and where that window was: left, top, right, bottom.
-type Shot = (isize, (i32, i32, i32, i32));
+#[derive(Clone, Copy)]
+struct Shot {
+    window: isize,
+    rect: (i32, i32, i32, i32),
+    at: std::time::Instant,
+}
 
-fn last_shot() -> Option<Shot> {
-    *LAST_SHOT.lock().unwrap_or_else(|e| e.into_inner())
+/// A point the vision model gives is for the click the server makes right after it.
+const POINT_VALID_FOR: std::time::Duration = std::time::Duration::from_secs(20);
+
+fn remember_shot(window: isize, rect: (i32, i32, i32, i32)) {
+    let shot = Shot { window, rect, at: std::time::Instant::now() };
+    *LAST_SHOT.lock().unwrap_or_else(|e| e.into_inner()) = Some(shot);
+}
+
+/// The last picture, if still fresh. `take`: use it up (the click itself).
+fn last_shot(take: bool) -> Option<Shot> {
+    let mut slot = LAST_SHOT.lock().unwrap_or_else(|e| e.into_inner());
+    let shot = if take { slot.take() } else { *slot };
+    shot.filter(|s| s.at.elapsed() <= POINT_VALID_FOR)
 }
 
 /// "role name" of what is under a vision point, for the safety checks: a point that lands on
 /// "Send" needs a yes, whatever the description said.
 pub fn point_label(point: [i32; 2]) -> Option<String> {
-    let (_, rect) = last_shot()?;
+    let shot = last_shot(false)?;
     #[cfg(windows)]
     {
-        let (x, y) = image::to_screen(rect, point);
+        let (x, y) = image::to_screen(shot.rect, point);
         uia::label_at(x, y)
     }
     #[cfg(not(windows))]
     {
-        let _ = (rect, point);
+        let _ = (shot, point);
         None
     }
 }
@@ -144,7 +159,7 @@ fn capture_for_vision() -> Outcome {
     };
     match image::encode_png(&shot, VISION_MAX_SIDE) {
         Ok((png, w, h)) => {
-            *LAST_SHOT.lock().unwrap_or_else(|e| e.into_inner()) = Some((shot.window, shot.rect));
+            remember_shot(shot.window, shot.rect);
             Outcome {
                 ok: true,
                 data: Some(serde_json::json!({"image": png, "width": w, "height": h})),
@@ -160,13 +175,13 @@ fn capture_for_vision() -> Outcome {
 /// Click where the vision model pointed, if the window is still the one in the picture.
 #[cfg(windows)]
 fn click_point(point: [i32; 2]) -> Outcome {
-    let Some((window, rect)) = last_shot() else {
-        return Outcome::fail("look at the screen first");
+    let Some(shot) = last_shot(true) else {
+        return Outcome::fail("no fresh picture of the screen for that point");
     };
-    if !capture::still_in_front(window) {
+    if !capture::still_in_front(shot.window) {
         return Outcome::fail("the window changed; look again");
     }
-    let (x, y) = image::to_screen(rect, point);
+    let (x, y) = image::to_screen(shot.rect, point);
     if win::click_at(x, y) {
         Outcome::ok()
     } else {
@@ -186,6 +201,7 @@ fn settle_ms(tool: Tool) -> u64 {
 
 #[cfg(windows)]
 mod capture;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod image;
 #[cfg(windows)]
 mod keys;
@@ -277,6 +293,14 @@ pub fn execute(action: &Action) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vision_point_is_used_once() {
+        remember_shot(7, (0, 0, 100, 100));
+        assert!(last_shot(false).is_some(), "the safety check looks without using it up");
+        assert_eq!(last_shot(true).map(|s| s.window), Some(7));
+        assert!(last_shot(true).is_none(), "a second click needs a new picture");
+    }
 
     #[test]
     fn ocr_lines_join_the_list_where_nothing_covers_them() {

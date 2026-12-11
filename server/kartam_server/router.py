@@ -24,7 +24,7 @@ from typing import Protocol
 import httpx
 import structlog
 
-from .models import ModelChain, post_chat
+from .models import ModelChain, mancha_client, post_chat, post_once
 
 log = structlog.get_logger()
 
@@ -91,9 +91,7 @@ class EnsembleRouter:
         self.chain = chain or ModelChain([llm_model])
         self.budget = budget  # seconds to wait for members before voting with what's in
         self.examples_file, self.k, self.shots = examples_file, k, shots
-        self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
-                                        headers={"Authorization": f"Bearer {api_key}"},
-                                        transport=transport)
+        self.client = mancha_client(base_url, api_key, timeout, transport)
         self.labels: list[tuple[str, str]] = []
         self.vectors: dict[str, list[list[float]]] = {}
         self._ready: asyncio.Lock = asyncio.Lock()
@@ -104,9 +102,9 @@ class EnsembleRouter:
                      timeout: float | None = None) -> list[list[float]]:
         out: list[list[float]] = []
         for i in range(0, len(texts), 16):  # cache-embedding rejects large batches
-            r = await self.client.post("/v1/embeddings", json={"model": model,
-                                                               "input": texts[i:i + 16]},
-                                       **({"timeout": timeout} if timeout else {}))
+            r = await post_once(self.client, "/v1/embeddings", model,
+                                json={"model": model, "input": texts[i:i + 16]},
+                                **({"timeout": timeout} if timeout else {}))
             r.raise_for_status()
             out += [d["embedding"] for d in r.json()["data"]]
         return out

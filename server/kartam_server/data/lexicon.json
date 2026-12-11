@@ -536,6 +536,10 @@
     "no_translation": {
       "en": "I couldn't translate that just now.",
       "hi": "अभी अनुवाद नहीं हो पाया।"
+    },
+    "not_found": {
+      "en": "I couldn't find that on the screen.",
+      "hi": "स्क्रीन पर वह नहीं मिला।"
     }
   }
 }

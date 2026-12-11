@@ -14,7 +14,7 @@ from typing import Protocol
 import httpx
 from pydantic import ValidationError
 
-from .models import ModelChain, post_chat
+from .models import ModelChain, mancha_client, post_chat
 from .protocol import Action, ScreenSummary, Tool
 
 _STR = {"type": "string"}
@@ -193,11 +193,16 @@ _DOMAIN = re.compile(r"^[\w\-]+(\.[\w\-]+)+(/\S*)?$")
 
 
 def _tidy(action: Action) -> Action:
-    """Models write "mail.google.com" for a link; the desktop only opens http(s) links."""
-    url = action.args.get("url")
+    """Repair what models get wrong in harmless ways, and drop what they must never send."""
+    args = dict(action.args)
+    # Models write "mail.google.com" for a link; the desktop only opens http(s) links.
+    url = args.get("url")
     if action.tool == Tool.OPEN_URL and isinstance(url, str) and _DOMAIN.match(url.strip()):
-        return action.model_copy(update={"args": {**action.args, "url": "https://" + url.strip()}})
-    return action
+        args["url"] = "https://" + url.strip()
+    # A point comes only from the vision model, which saw the picture; the planner never has.
+    if "point" in action.target():
+        args["target"] = {k: v for k, v in action.target().items() if k != "point"}
+    return action if args == action.args else action.model_copy(update={"args": args})
 
 
 def parse_actions(content: str) -> list[Action]:
@@ -239,9 +244,7 @@ class OpenAIPlanner:
         # reasoning and never answered (measured 2026-12-10). Off, it answers in ~0.7 s.
         self.thinking = thinking
         self.structured = True  # flips to False if the server rejects response_format
-        self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
-                                        headers={"Authorization": f"Bearer {api_key}"},
-                                        transport=transport)
+        self.client = mancha_client(base_url, api_key, timeout, transport)
 
     def _messages(self, ctx: PlannerContext, extra: str | None = None) -> list[dict]:
         screen = _screen_text(ctx.screen)

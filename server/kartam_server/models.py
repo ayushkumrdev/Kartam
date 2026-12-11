@@ -59,6 +59,28 @@ class ModelChain:
         self._strikes.pop(model, None)
 
 
+def mancha_client(base_url: str, api_key: str, timeout: float,
+                  transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
+    """An HTTP client for Mancha's OpenAI-compatible API. The key goes in a header only."""
+    return httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
+                             headers={"Authorization": f"Bearer {api_key}"}, transport=transport)
+
+
+async def post_once(client: httpx.AsyncClient, path: str, model: str, **kw) -> httpx.Response:
+    """One request to one model, timed and counted for /metrics. Raises what httpx raises."""
+    t0 = time.perf_counter()
+    try:
+        r = await client.post(path, **kw)
+    except httpx.TransportError as e:
+        MODEL_FAILURES.labels(model, failure_reason(e)).inc()
+        raise
+    if r.status_code >= 400:
+        MODEL_FAILURES.labels(model, str(r.status_code)).inc()
+    else:
+        MODEL_SECONDS.labels(model).observe(time.perf_counter() - t0)
+    return r
+
+
 def failed_reply(r: httpx.Response) -> bool:
     """A server error means the model is unwell; a 4xx is about the request and is returned."""
     return r.status_code >= 500
@@ -75,18 +97,13 @@ async def post_chat(client: httpx.AsyncClient, chain: ModelChain, body: dict,
     last: Exception | None = None
     for i, model in enumerate(order):
         extra = {"timeout": try_timeout} if try_timeout and i < len(order) - 1 else {}
-        t0 = time.perf_counter()
         try:
-            r = await client.post("/v1/chat/completions", json={**body, "model": model}, **extra)
+            r = await post_once(client, "/v1/chat/completions", model,
+                                json={**body, "model": model}, **extra)
         except httpx.TransportError as e:
-            MODEL_FAILURES.labels(model, failure_reason(e)).inc()
             chain.failed(model, f"{type(e).__name__}: {e}")
             last = e
             continue
-        if r.status_code >= 400:
-            MODEL_FAILURES.labels(model, str(r.status_code)).inc()
-        else:
-            MODEL_SECONDS.labels(model).observe(time.perf_counter() - t0)
         if failed_reply(r):
             chain.failed(model, f"HTTP {r.status_code}")
             last = httpx.HTTPStatusError(f"HTTP {r.status_code} from {model}", request=r.request,

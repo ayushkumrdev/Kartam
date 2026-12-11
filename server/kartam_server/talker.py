@@ -15,7 +15,7 @@ from typing import Protocol
 import httpx
 import structlog
 
-from .models import ModelChain, failed_reply
+from .models import ModelChain, failed_reply, mancha_client, post_once
 
 log = structlog.get_logger()
 
@@ -96,9 +96,7 @@ class ParamTalker:
         self.model = model
         self.chain = chain or ModelChain([model])
         self.hedge_after = hedge_after
-        self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
-                                        headers={"Authorization": f"Bearer {api_key}"},
-                                        transport=transport)
+        self.client = mancha_client(base_url, api_key, timeout, transport)
 
     async def respond(self, text: str, conversation: list[tuple[str, str]], now: str,
                       lang: str = "en") -> str | None:
@@ -127,7 +125,8 @@ class ParamTalker:
         tasks: dict[asyncio.Task, str] = {}
 
         def post(model: str) -> None:
-            req = self.client.post("/v1/chat/completions", json={**body, "model": model})
+            req = post_once(self.client, "/v1/chat/completions", model,
+                            json={**body, "model": model})
             tasks[asyncio.create_task(req)] = model
 
         post(order[0])
