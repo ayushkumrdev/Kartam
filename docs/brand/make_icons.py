@@ -1,5 +1,10 @@
 """Kartam brand assets from the logo artwork (docs/brand/kartam-logo-original.webp).
 
+The artwork's six petals are not quite alike: the lower-right one is blue with no peach tip, and
+the gaps between petals run from 57.5 to 62.4 degrees. So the mark is rebuilt from one petal of
+the artwork (TEMPLATE, clockwise from the top), repeated every 60 degrees round the flower's
+centre. Every asset below comes from that rebuilt mark; the artwork file itself is left as it is.
+
 Writes:
   docs/brand/kartam-mark.png     the mark on a transparent background (1024 px)
   docs/brand/kartam-icon.png     the app tile: mark on a white rounded square
@@ -24,10 +29,11 @@ ICONS = Path("desktop/src-tauri/icons")
 OVERLAY = Path("desktop/src/lib/kartam-mark.png")
 PETALS = Path("desktop/src/lib/petals")
 S = 1024
+TEMPLATE = 4  # peach tip, lavender body, blue base: all of the logo's colours, a mid-range shape
 
 
-def mark() -> Image.Image:
-    """Cut the mark out of its near-white background (colour-to-alpha against white)."""
+def artwork(size: int) -> Image.Image:
+    """Cut the artwork out of its near-white background (colour-to-alpha against white)."""
     src = Image.open(BRAND / "kartam-logo-original.webp").convert("RGB")
     a = np.asarray(src).astype(np.float32)
     ys, xs = np.where(a.min(axis=2) < 235)
@@ -41,7 +47,54 @@ def mark() -> Image.Image:
     safe = np.maximum(alpha, 1e-3)[..., None]
     rgb = np.clip(bg - (bg - a) / safe, 0, 255)
     out = np.dstack([rgb, alpha * 255]).astype(np.uint8)
-    return Image.fromarray(out, "RGBA").resize((S, S), Image.LANCZOS)
+    return Image.fromarray(out, "RGBA").resize((size, size), Image.LANCZOS)
+
+
+def mark() -> Image.Image:
+    """The mark: the TEMPLATE petal six times, 60 degrees apart, centred, on a transparent square.
+
+    Works at twice the final size so the rotated copies stay sharp after the resize.
+    """
+    from scipy import ndimage
+
+    big = 2 * S
+    a = np.asarray(artwork(big))
+    alpha = a[..., 3].astype(np.float64)
+    lab, n = ndimage.label(alpha > 4)
+    sizes = ndimage.sum(np.ones_like(alpha), lab, range(1, n + 1))
+    keep = np.argsort(sizes)[::-1][:6] + 1
+    core = np.where(np.isin(lab, keep), lab, 0)
+    _, (iy, ix) = ndimage.distance_transform_edt(core == 0, return_indices=True)
+    owner = core[iy, ix]
+    centroids = []
+    for k in keep:
+        ys, xs = np.nonzero(core == k)
+        w = alpha[ys, xs]
+        centroids.append((np.average(xs, weights=w), np.average(ys, weights=w), k))
+    # The flower's centre is the mean of the petal centroids, not the middle of the crop.
+    cx = float(np.mean([c[0] for c in centroids]))
+    cy = float(np.mean([c[1] for c in centroids]))
+    petals = sorted((float(np.degrees(np.arctan2(x - cx, cy - y)) % 360), k) for x, y, k in centroids)
+    start = float(np.mean([ang % 60 for ang, _ in petals]))  # keep the artwork's orientation
+    ang, k = petals[TEMPLATE]
+    one = a.copy()
+    one[..., 3] = np.where(owner == k, a[..., 3], 0)
+    # Room to turn: centre the flower on a larger canvas.
+    c = int(big * 1.3)
+    ox, oy = int(round(c / 2 - cx)), int(round(c / 2 - cy))
+    pad = Image.new("RGBA", (c, c), (0, 0, 0, 0))
+    pad.alpha_composite(Image.fromarray(one, "RGBA"), (ox, oy))
+    ccx, ccy = cx + ox, cy + oy
+    acc = np.zeros((c, c, 4), np.float64)
+    for i in range(6):
+        turned = pad.rotate(-(start + 60 * i - ang), resample=Image.BICUBIC, center=(ccx, ccy))
+        r = np.asarray(turned).astype(np.float64)
+        acc = np.where(r[..., 3:4] > acc[..., 3:4], r, acc)  # petals never overlap
+    flower = Image.fromarray(acc.astype(np.uint8), "RGBA")
+    ys, xs = np.nonzero(np.asarray(flower)[..., 3] > 4)
+    half = max(np.abs(xs - ccx).max(), np.abs(ys - ccy).max()) + 24
+    box = tuple(int(round(v)) for v in (ccx - half, ccy - half, ccx + half, ccy + half))
+    return flower.crop(box).resize((S, S), Image.LANCZOS)
 
 
 def solid(m: Image.Image, gain: float) -> Image.Image:

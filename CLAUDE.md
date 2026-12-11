@@ -40,7 +40,10 @@ Decisions already made:
 - **Monitoring:** Prometheus scrapes `/metrics` (stage latency, task outcome, Mancha latency and
   errors per model). No audio or screen text in metrics or logs.
 - **Brand:** the six-petal mark in `docs/brand/` (source artwork `kartam-logo-original.webp`;
-  `make_icons.py` regenerates every icon and the overlay image).
+  `make_icons.py` regenerates every icon, the overlay image and the six petal layers). The
+  artwork's petals differ (one is blue with no peach tip, the spacing is uneven), so the mark is
+  rebuilt from one petal of it, repeated every 60 degrees (2026-12-11). Never edit an icon by
+  hand: change the script and rerun it. The 2026-12-10 deck keeps the artwork as it was.
 
 ## Models (Mancha, OpenAI-compatible)
 
