@@ -4,11 +4,16 @@ Writes:
   docs/brand/kartam-mark.png     the mark on a transparent background (1024 px)
   docs/brand/kartam-icon.png     the app tile: mark on a white rounded square
   desktop/src/lib/kartam-mark.png  the mark for the overlay (256 px)
+  desktop/src/lib/petals/petal-N.png  each petal alone on the full canvas (384 px), clockwise
+                                 from the top, so the app can move every petal on its own
   desktop/src-tauri/icons/*      every app icon size
 
-Run from the repo root:  uv run --project server --with pillow --with numpy python docs/brand/make_icons.py
+Run from the repo root:
+  uv run --project server --with pillow --with numpy --with scipy python docs/brand/make_icons.py
+Add --petals-only to rewrite only the petals.
 """
 
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +22,7 @@ from PIL import Image, ImageDraw
 BRAND = Path("docs/brand")
 ICONS = Path("desktop/src-tauri/icons")
 OVERLAY = Path("desktop/src/lib/kartam-mark.png")
+PETALS = Path("desktop/src/lib/petals")
 S = 1024
 
 
@@ -53,8 +59,40 @@ def tile(m: Image.Image) -> Image.Image:
     return t
 
 
+def petals(m: Image.Image, px: int = 384) -> None:
+    """Split the mark into its six petals (they never touch), ordered clockwise from the top.
+
+    Faint edge pixels belong to the nearest petal, so the six layers add up to the whole mark.
+    """
+    from scipy import ndimage
+
+    a = np.asarray(m)
+    alpha = a[..., 3]
+    lab, n = ndimage.label(alpha > 4)
+    sizes = ndimage.sum(np.ones_like(alpha), lab, range(1, n + 1))
+    keep = np.argsort(sizes)[::-1][:6] + 1
+    core = np.where(np.isin(lab, keep), lab, 0)
+    _, (iy, ix) = ndimage.distance_transform_edt(core == 0, return_indices=True)
+    owner = core[iy, ix]
+    angles = []
+    for k in keep:
+        ys, xs = np.nonzero(core == k)
+        angles.append((np.degrees(np.arctan2(xs.mean() - S / 2, S / 2 - ys.mean())) % 360, k))
+    PETALS.mkdir(parents=True, exist_ok=True)
+    for i, (_, k) in enumerate(sorted(angles)):
+        layer = a.copy()
+        layer[..., 3] = np.where(owner == k, alpha, 0)
+        solid(Image.fromarray(layer, "RGBA"), 1.6).resize((px, px), Image.LANCZOS).save(
+            PETALS / f"petal-{i}.png", optimize=True)
+
+
 m = mark()
+if "--petals-only" in sys.argv:
+    petals(m)
+    print("ok")
+    sys.exit()
 m.save(BRAND / "kartam-mark.png")
+petals(m)
 solid(m, 1.5).resize((256, 256), Image.LANCZOS).save(OVERLAY)
 big = tile(m)
 big.save(BRAND / "kartam-icon.png")

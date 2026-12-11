@@ -1,7 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Overlay window: listen to Kartam events and call Kartam commands only",
-  "windows": ["overlay"],
-  "permissions": ["core:event:default", "core:default"]
+  "description": "Overlay and main window: Kartam events and commands, and showing, hiding, focusing or minimising Kartam's own windows",
+  "windows": [
+    "overlay",
+    "main"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:default",
+    "core:window:allow-show",
+    "core:window:allow-hide",
+    "core:window:allow-set-focus",
+    "core:window:allow-unminimize",
+    "core:window:allow-minimize"
+  ]
 }

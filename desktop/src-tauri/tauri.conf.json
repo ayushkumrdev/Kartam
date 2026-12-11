@@ -13,6 +13,19 @@
     "withGlobalTauri": false,
     "windows": [
       {
+        "label": "main",
+        "title": "Kartam",
+        "width": 1040,
+        "height": 760,
+        "minWidth": 720,
+        "minHeight": 560,
+        "center": true,
+        "resizable": true,
+        "visible": true,
+        "theme": "Light",
+        "backgroundColor": "#F5F5F7"
+      },
+      {
         "label": "overlay",
         "title": "Kartam",
         "width": 460,

@@ -1,9 +1,12 @@
-// Short sounds that confirm what happened, so blind users never wait in silence.
-// Synthesised, so there are no audio files to ship.
+// Short sounds that confirm what happened, so nobody waits in silence wondering.
+// Synthesised, so there are no audio files to ship. Off when the user turns off Sound cues.
+
+import { prefs } from "./prefs.svelte";
 
 const ctx = new AudioContext();
 
 function tone(freqs: number[], ms = 70, gap = 20, vol = 0.12) {
+  if (!prefs.sounds) return;
   let t = ctx.currentTime;
   for (const f of freqs) {
     const o = ctx.createOscillator();

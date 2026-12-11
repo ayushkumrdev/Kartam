@@ -1,18 +1,33 @@
-/* Kartam overlay: one small pill at the bottom of the screen that grows only while Kartam is
-   doing something, and a card above it for what was said. Greyish white, charcoal type,
-   hairline borders, soft neutral shadows. The only colour is the Kartam mark itself. */
+/* Kartam's look, taken from its mark: flat white and soft grey surfaces, charcoal type, hairline
+   borders, soft neutral shadows. Colour comes only from the six petals: lavender, sky, rose and
+   peach for accents, and a deep violet for the one action that matters on a screen.
+   Shared by the overlay (this file) and the main window (Home.svelte). */
 
 :root {
-  --surface: #fbfbfa;
-  --surface-2: #ffffff;
-  --line: #e2e2de;
-  --line-strong: #cfcfca;
   --ink: #1c1c1e;
-  --muted: #6b6b70;
+  --muted: #6e6e73;
   --faint: #a1a1a6;
+  --page: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #fafafb;
+  --line: #e3e3e8;
+  --line-strong: #d1d1d6;
+
+  --violet: #5b4fcf;
+  --violet-hover: #4c41bd;
+  --lav: #9c8edb;
+  --sky: #7fa2e3;
+  --rose: #c08ab4;
+  --peach: #dd9a6e;
+  --lav-tint: #edeafb;
+  --sky-tint: #e6eefb;
+  --peach-tint: #fbeee4;
   --red: #c0392b;
+
   --shadow: 0 1px 2px rgba(20, 20, 22, 0.06), 0 8px 24px -8px rgba(20, 20, 22, 0.18);
+  --shadow-soft: 0 1px 2px rgba(20, 20, 22, 0.04), 0 6px 18px -10px rgba(20, 20, 22, 0.14);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --font: "Segoe UI Variable Text", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
   color-scheme: light;
 }
@@ -27,9 +42,41 @@ body {
   background: transparent;
   overflow: hidden;
   font-family: var(--font);
+  color: var(--ink);
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
+
+/* The main window scrolls; the overlay never does. */
+html[data-window="main"] {
+  background: var(--page);
+  overflow: auto;
+}
+html[data-window="main"] body {
+  overflow: visible;
+}
+
+/* `pnpm dev` in a browser only (lib/demo.ts): a plain backdrop to see the floating pill on. */
+html[data-window="overlay"] body.preview {
+  background: #dfe4ec;
+}
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  background: var(--surface);
+  color: var(--muted);
+  font: 600 11px var(--font);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* ── Overlay ──────────────────────────────────────────────────────────────────────── */
 
 .stage {
   position: fixed;
@@ -45,17 +92,16 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  max-width: 420px;
+  max-width: 430px;
 }
 
-/* ── The pill ─────────────────────────────────────────────────────────────────────── */
-
+/* The pill */
 .pill {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 38px;
-  padding: 0 8px 0 12px;
+  height: 44px;
+  padding: 0 8px 0 11px;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -63,62 +109,79 @@ body {
   color: var(--ink);
   cursor: pointer;
   transition:
-    height 0.25s var(--ease),
-    padding 0.25s var(--ease),
-    gap 0.25s var(--ease),
+    height 0.3s var(--spring),
+    padding 0.3s var(--spring),
+    gap 0.3s var(--ease),
     opacity 0.2s ease,
-    border-color 0.2s ease;
-  animation: arrive 0.25s var(--ease);
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+  animation: arrive 0.35s var(--spring);
 }
 
-/* At rest: a small, quiet tab with the mark. It opens a little on hover. */
+/* At rest: a small tab with the mark. Hovering opens the flower. */
 .pill.rest {
-  height: 22px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 9px;
   gap: 0;
-  opacity: 0.85;
 }
 .pill.rest:hover {
-  height: 28px;
-  opacity: 1;
-}
-.pill.offline {
-  opacity: 0.5;
-}
-.pill[data-mode="listening"] {
+  height: 34px;
+  padding: 0 10px;
   border-color: var(--line-strong);
 }
+.pill.offline {
+  opacity: 0.6;
+}
+.pill[data-mode="listening"] {
+  border-color: #cfc7f1;
+  animation: glow 1.6s ease-in-out infinite;
+}
+.pill[data-mode="asking"] {
+  border-color: #c6d6f4;
+}
+.pill.failed {
+  border-color: #efc4b0;
+}
 
-/* ── Live level (listening, speaking) ────────────────────────────────────────────── */
-
+/* Live level: nine bars in the petals' colours */
 .wave {
   display: flex;
   align-items: center;
   gap: 3px;
-  height: 16px;
+  height: 18px;
+  padding-right: 2px;
 }
 .wave i {
-  width: 2.5px;
+  width: 3px;
   height: 100%;
   border-radius: 2px;
-  background: var(--ink);
+  background: var(--lav);
   transform-origin: center;
   animation: level 1s ease-in-out infinite;
   animation-delay: calc(var(--i) * -0.11s);
+}
+.wave i:nth-child(4n + 2) {
+  background: var(--sky);
+}
+.wave i:nth-child(4n + 3) {
+  background: var(--rose);
+}
+.wave i:nth-child(4n + 4) {
+  background: var(--peach);
 }
 .wave i:nth-child(odd) {
   animation-duration: 0.8s;
 }
 .wave.talk i {
-  background: var(--muted);
+  opacity: 0.75;
   animation-duration: 0.55s;
 }
 
 .doing {
   max-width: 260px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
-  color: var(--muted);
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -128,49 +191,55 @@ body {
   display: inline-block;
   width: 1.2em;
   text-align: left;
+  color: var(--muted);
   animation: ellipsis 1.2s steps(4, end) infinite;
 }
+.doing.still {
+  color: var(--muted);
+}
+.doing.still::after {
+  content: none;
+}
 
-/* ── Stop: always there while something can be stopped ─────────────────────────── */
-
-.stop {
+/* Stop: always there while something can be stopped */
+.pill .stop {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   border: 1px solid var(--line);
   background: var(--surface-2);
   cursor: pointer;
   transition:
     background 0.15s ease,
-    border-color 0.15s ease;
+    border-color 0.15s ease,
+    transform 0.2s var(--spring);
 }
-.stop span {
-  width: 8px;
-  height: 8px;
-  border-radius: 1.5px;
+.pill .stop span {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
   background: var(--red);
 }
-.stop:hover {
+.pill .stop:hover {
   background: #fdf1ef;
   border-color: #f0c9c3;
+  transform: scale(1.06);
 }
-.stop:focus-visible,
+.pill .stop:focus-visible,
 .choice:focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--violet);
   outline-offset: 2px;
 }
 
-/* ── Typing ──────────────────────────────────────────────────────────────────────── */
-
+/* Typing */
 .pill.typing {
-  width: 380px;
-  height: 42px;
-  padding: 0 14px;
+  width: 400px;
+  height: 46px;
+  padding: 0 10px 0 13px;
   cursor: text;
-  background: var(--surface-2);
-  border-color: var(--line-strong);
+  border-color: #cfc7f1;
 }
 .pill.typing input {
   flex: 1;
@@ -187,18 +256,20 @@ body {
   color: var(--faint);
 }
 
-/* ── The card: what you said, what Kartam said ───────────────────────────────────── */
-
+/* The card: what you said, what Kartam said */
 .card {
   width: max-content;
-  max-width: 420px;
-  min-width: 180px;
-  padding: 12px 16px;
-  border-radius: 14px;
-  background: var(--surface-2);
+  max-width: 430px;
+  min-width: 190px;
+  padding: 12px 16px 13px;
+  border-radius: 16px;
+  background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
   color: var(--ink);
+}
+.card.failed {
+  border-color: #efc4b0;
 }
 .you {
   font-size: 12.5px;
@@ -207,8 +278,16 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.you + .reply {
-  margin-top: 4px;
+.you + .answer {
+  margin-top: 6px;
+}
+.answer {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.answer-mark {
+  padding-top: 3px;
 }
 .reply {
   font-size: 14.5px;
@@ -222,37 +301,50 @@ body {
 .choices {
   display: flex;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 11px;
 }
 .choice {
   flex: 1;
-  height: 32px;
-  border-radius: 8px;
+  height: 34px;
+  border-radius: 10px;
   border: 1px solid var(--line-strong);
-  background: var(--surface-2);
+  background: var(--surface);
   color: var(--ink);
   font: 600 13.5px var(--font);
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition:
+    background 0.15s ease,
+    transform 0.2s var(--spring);
 }
 .choice:hover {
-  background: #f3f3f1;
+  background: #f3f3f5;
+}
+.choice:active {
+  transform: scale(0.97);
 }
 .choice.yes {
-  border-color: var(--ink);
-  background: var(--ink);
+  border-color: var(--violet);
+  background: var(--violet);
   color: #ffffff;
 }
 .choice.yes:hover {
-  background: #2c2c2f;
+  background: var(--violet-hover);
 }
 
-/* ── Motion: short and calm ──────────────────────────────────────────────────────── */
-
+/* Motion: short, calm, springy where something opens */
 @keyframes arrive {
   from {
-    transform: translateY(4px);
+    transform: translateY(6px) scale(0.96);
     opacity: 0;
+  }
+}
+@keyframes glow {
+  0%,
+  100% {
+    box-shadow: var(--shadow), 0 0 0 0 rgba(156, 142, 219, 0);
+  }
+  50% {
+    box-shadow: var(--shadow), 0 0 0 6px rgba(156, 142, 219, 0.2);
   }
 }
 @keyframes level {
@@ -279,6 +371,11 @@ body {
   }
 }
 
+html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::after {

@@ -150,6 +150,12 @@ fn set_hit_rect(rect: Option<(i32, i32, i32, i32)>) {
     overlay::set_hit_rect(rect);
 }
 
+/// "Quit Kartam" in the main window. Closing that window only hides it.
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 #[tauri::command]
 fn end_typing(app: tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("overlay") {
@@ -166,7 +172,14 @@ pub fn run() {
     let kill_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyX);
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
+        // Launching Kartam again brings the main window back instead of starting a second copy.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.show();
+                let _ = main.unminimize();
+                let _ = main.set_focus();
+            }
+        }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
@@ -222,7 +235,8 @@ pub fn run() {
             set_hit_rect,
             listen_again,
             toggle_listen,
-            stop_listening
+            stop_listening,
+            quit_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kartam");
