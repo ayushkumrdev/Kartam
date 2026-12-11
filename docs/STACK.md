@@ -17,10 +17,10 @@ three things, in this order: **latency**, **reliability**, **cost**.
 | Transport | **One WebSocket** per session (`tokio-tungstenite`), TLS | Binary frames = audio, text frames = JSON messages; no per-command handshake |
 | Gateway / router | **Python 3.12, FastAPI, uvicorn + uvloop, pydantic v2, orjson** | Same language as the ML stack; async; typed protocol |
 | Command matcher | Rules (regex grammar, Devanagari + Roman) → later a small classifier (MuRIL / IndicBERT) | < 10 ms, no GPU, handles ~70% of commands |
-| Models | **BharatGen models through Mancha's OpenAI-compatible API only.** Mancha hosts and scales them; Kartam self-hosts nothing | One platform, one key, BharatGen models end to end |
+| Models | **Any model Mancha serves (BharatGen or not), through its OpenAI-compatible API only.** Mancha hosts and scales them; Kartam self-hosts nothing | One platform, one key; each job's model picked by measurement |
 | Planner | **Param** (`bharatgen-param`) via Mancha, **structured outputs** (JSON schema), thinking off | The planner can only emit valid tool calls from the fixed set |
-| Vision | **Patram1.5-7B** via Mancha for reading screens; a BharatGen grounding model (e.g. Lakshya) when Mancha serves it | Only called when UIA has no match |
-| Speech recognition | **Shrutam 2.5** via Mancha (`/v1/audio/transcriptions`) | Indian languages and mixed speech |
+| Vision | **Patram1.5-7B** via Mancha: reads screens and points (0-1000 coordinates); OmniParser v2 requested from Mancha only if Patram falls short as a parser | Only called when UIA and OCR have no match |
+| Speech recognition | **Indic Conformer** (`indic-transcribe-flex`) via Mancha (`/v1/audio/transcriptions`), language pinned per user; Shrutam 2.5 as fallback | Indian languages and mixed speech |
 | Text-to-speech | **Pre-recorded clips** for common replies, Windows voices for short lines, **Sooktam** via Mancha for long Indian-language reading | Most replies cost no model call |
 | Storage | **Postgres** (saved plans, consented command logs); SQLite in dev | One boring database |
 | Serving | Gateway in Docker on any CPU server; models on Mancha | No GPUs to run |
@@ -45,11 +45,11 @@ Measured from the moment the user stops speaking.
 ## Where things run
 
 ```
-Laptop (Windows)                    Kartam gateway (CPU)          Mancha (BharatGen models)
-────────────────                    ────────────────────          ─────────────────────────
-Tauri app                           FastAPI                        Shrutam  speech → text
+Laptop (Windows)                    Kartam gateway (CPU)          Mancha (model APIs)
+────────────────                    ────────────────────          ───────────────────
+Tauri app                           FastAPI                        Indic Conformer  speech → text
  ├ overlay (Svelte)     WebSocket    ├ session + router   HTTPS    Param    planner
- ├ hotkey / wake word  ◀─────────▶   ├ planner client   ────────▶  Patram   screens, documents
+ ├ hotkey / wake word  ◀─────────▶   ├ planner client   ────────▶  Patram   screens, documents, pointing
  ├ mic + Silero VAD                  ├ ASR client                  Sooktam  text → speech
  ├ matcher + saved plans (local)     ├ safety checks               param-translate
  ├ safety checks (local)             └ device auth

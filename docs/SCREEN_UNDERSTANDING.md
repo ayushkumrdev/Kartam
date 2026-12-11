@@ -37,6 +37,20 @@ a mouse user could, in any app?
 - **Kimi-VL-A3B-Thinking:** errors/unparsable on the same test.
 - Mancha latency was very uneven today (a 5-token chat reply took 36 s at one point).
 
+### Retest, 2026-12-11: Patram can point
+
+The models answer on a **0-1000 scale**, not in pixels. Read that way:
+
+- **Real File Explorer window** (1918x1018, captured with PrintWindow so nothing else on screen
+  was sent), 5 targets checked against UI Automation boxes: two files, a folder, and two
+  icon-only buttons (Delete, Refresh). Patram1.5-7B 5/5 in 1.2-2.2 s; Qwen3.8-27B 5/5 in ~2.4 s;
+  gemma-4-31b 3/5 (missed both icons). Times are with 15 requests in flight.
+- **Drawn 1920x1080 screen**, 4 targets including an unlabeled gear icon: all three 4/4.
+- So yesterday's "x = 0" was most likely its answer read as pixels, on a slow Mancha day.
+- Not yet tested: dense screens (browser pages, Office ribbon), high DPI, several monitors.
+- The same Explorer window lists every file in the accessibility tree, so "open this CLAUDE.md
+  file" there needs no vision at all: the planner picks the file's number.
+
 ## What Kartam does now (branch v2/laptop-core)
 
 1. After every action the laptop lists everything clickable in the window (UIA cache
@@ -58,11 +72,11 @@ a mouse user could, in any app?
 3. **"What's on my screen?"** Read the numbered list and the summary aloud;
    let the user say "click 4" or "next / previous" to move through elements like a screen
    reader, with the planner optional.
-4. **A real grounding model on Mancha** for icons without names and fully custom UIs. Options:
-   ask the Mancha team to serve a GUI-grounding/parsing model, or fine-tune Patram on
-   GUI grounding data (ScreenSpot-style). The GPU access you have is a good fit for training or
-   evaluating this, then Mancha serves it. Policy question for BharatGen: today the rule is
-   BharatGen models only (CLAUDE.md), which rules out UI-TARS/OmniParser as-is.
+4. **Pointing with Patram** (on Mancha now; see the retest above) for icons without names and
+   fully custom UIs: answer in 0-1000 coordinates, convert to window pixels, click, verify.
+   Try Patram as a screen parser too. Any model Mancha serves may be used (decided
+   2026-12-11), so if Patram falls short on the task suite, ask Mancha to serve OmniParser v2
+   (parser) or UI-TARS-1.5-7B / UGround-V1-7B (pointing).
 5. **Browser extras:** for Chrome/Edge, read the page URL from the address-bar element so the
    planner knows where it is.
 
