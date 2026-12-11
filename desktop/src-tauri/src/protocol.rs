@@ -23,6 +23,11 @@ pub enum Tool {
     WaitFor,
     /// Wait a moment, then report what is on screen (numbered), without doing anything.
     Look,
+    /// Set the speaker volume to an exact level, 0-100 (Windows Core Audio).
+    SetVolume,
+    /// A picture of the foreground window for the vision fallback. Refused unless the user
+    /// switched vision on.
+    Capture,
     AskUser,
     Done,
 }
@@ -39,6 +44,9 @@ pub struct Target {
     /// Number from the last "Things on screen" list (1-based): the surest way to click.
     #[serde(default)]
     pub element: Option<usize>,
+    /// Where the vision model saw it: x, y on a 0-1000 scale of the last capture.
+    #[serde(default)]
+    pub point: Option<[i32; 2]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,6 +95,19 @@ pub enum ClientMsg {
         os: String,
         reply_language: String,
         capabilities: Vec<String>,
+        /// Languages the user speaks, theirs first; English is always heard too.
+        speech_languages: Vec<String>,
+        /// The user allows a picture of the window when the list has no match.
+        vision: bool,
+    },
+    /// A setting changed in the main window. Only the fields given change.
+    Prefs {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reply_language: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        speech_languages: Option<Vec<String>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        vision: Option<bool>,
     },
     AudioStart { codec: String, sample_rate: u32 },
     AudioEnd,
@@ -167,6 +188,8 @@ mod tests {
             os: "windows".into(),
             reply_language: "hi".into(),
             capabilities: vec![LOCAL_ROUTING.into()],
+            speech_languages: vec!["hi".into()],
+            vision: false,
         };
         let v = serde_json::to_value(&m).unwrap();
         assert_eq!(v["type"], "hello");

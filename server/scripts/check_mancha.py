@@ -14,6 +14,9 @@ from kartam_server.asr import OpenAICompatibleAsr
 from kartam_server.config import settings
 from kartam_server.planner import OpenAIPlanner, PlannerContext
 
+# The user's language: the first of KARTAM_ASR_LANGUAGES ("hi,en" -> "hi").
+ASR_LANGUAGE = settings.asr_languages.split(",")[0].strip() or None
+
 
 async def main() -> int:
     if not (settings.planner_url and settings.planner_api_key != "EMPTY"):
@@ -44,7 +47,7 @@ async def main() -> int:
 
     if len(sys.argv) > 1:
         asr = OpenAICompatibleAsr(settings.asr_url or settings.planner_url, settings.asr_model,
-                                  settings.asr_api_key, language=settings.asr_language or None,
+                                  settings.asr_api_key, language=ASR_LANGUAGE or None,
                                   timeout=30)
         with open(sys.argv[1], "rb") as f:
             audio = f.read()
@@ -54,7 +57,7 @@ async def main() -> int:
                 "/v1/audio/transcriptions",
                 files={"file": ("audio.wav", audio, "audio/wav")},
                 data={"model": settings.asr_model,
-                      **({"language": settings.asr_language} if settings.asr_language else {})})
+                      **({"language": ASR_LANGUAGE} if ASR_LANGUAGE else {})})
             r.raise_for_status()
             ms = (time.perf_counter() - t) * 1000
             print(f"asr {settings.asr_model}: {r.json().get('text')!r} ({ms:.0f} ms)")

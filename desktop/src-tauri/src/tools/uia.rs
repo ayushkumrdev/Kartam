@@ -143,6 +143,11 @@ fn find_all(
 }
 
 fn find(t: &Target) -> Result<IUIAutomationElement, String> {
+    // Only a description ("the gear icon"): nothing in the tree to match it against, and
+    // without this every element would match. Not found, so the server can look instead.
+    if t.name.is_none() && t.name_contains.is_none() && t.role.is_none() && t.automation_id.is_none() {
+        return Err("not_found".into());
+    }
     let uia = automation().map_err(|e| format!("UI Automation unavailable: {e}"))?;
     let all = find_all(&uia, t).map_err(|e| format!("couldn't read the window: {e}"))?;
     all.into_iter().nth(t.index).ok_or_else(|| "not_found".to_string())
@@ -307,6 +312,17 @@ fn click_element(n: usize) -> Outcome {
     }
 }
 
+/// "role name" of whatever is at this screen point, for the safety checks on a click by sight.
+pub fn label_at(x: i32, y: i32) -> Option<String> {
+    let uia = automation().ok()?;
+    unsafe {
+        let el = uia.ElementFromPoint(POINT { x, y }).ok()?;
+        let name = el.CurrentName().map(|b| b.to_string()).unwrap_or_default();
+        let role = el.CurrentControlType().map(role_name).unwrap_or("element");
+        Some(format!("{role} {}", name.split_whitespace().collect::<Vec<_>>().join(" ")))
+    }
+}
+
 pub fn click(t: &Target) -> Outcome {
     if let Some(n) = t.element {
         return click_element(n);
@@ -334,7 +350,56 @@ pub fn wait_for(t: &Target, timeout_ms: u64) -> Outcome {
 
 /// Text of the foreground window: the document's text if it has one (web pages, Word),
 /// otherwise the names of its visible text controls.
-pub fn read_screen() -> Outcome {
+/// The text the user has selected: in the focused control, or on the page (browsers keep the
+/// selection on the document). Empty when nothing is selected.
+fn selected_text() -> windows::core::Result<String> {
+    let uia = automation()?;
+    unsafe {
+        let mut places = vec![uia.GetFocusedElement()?];
+        let root = uia.ElementFromHandle(GetForegroundWindow())?;
+        let doc_cond = uia.CreatePropertyCondition(
+            UIA_ControlTypePropertyId,
+            &Var::i32(UIA_DocumentControlTypeId.0).0,
+        )?;
+        if let Ok(doc) = root.FindFirst(TreeScope_Descendants, &doc_cond) {
+            places.push(doc);
+        }
+        for el in places {
+            let Ok(tp) = el.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) else {
+                continue;
+            };
+            let ranges = tp.GetSelection()?;
+            let mut out = String::new();
+            for i in 0..ranges.Length()? {
+                out.push_str(&ranges.GetElement(i)?.GetText(MAX_READ_CHARS)?.to_string());
+                out.push('\n');
+            }
+            if !out.trim().is_empty() {
+                return Ok(out);
+            }
+        }
+        Ok(String::new())
+    }
+}
+
+/// `scope` "selection": only the selected text ("no_selection" when there is none, so the
+/// server can tell the user to select something). Anything else: the whole window.
+pub fn read_screen(scope: &str) -> Outcome {
+    if scope == "selection" {
+        return match selected_text() {
+            Ok(s) if !s.trim().is_empty() => Outcome {
+                ok: true,
+                data: Some(serde_json::json!({ "text": s.trim() })),
+                ..Default::default()
+            },
+            Ok(_) => Outcome::fail("no_selection"),
+            Err(e) => Outcome::fail(format!("couldn't read the selection: {e}")),
+        };
+    }
+    read_window()
+}
+
+fn read_window() -> Outcome {
     let text = (|| -> windows::core::Result<String> {
         let uia = automation()?;
         unsafe {

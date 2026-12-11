@@ -28,14 +28,13 @@ pub fn channel() -> (Sender, UnboundedReceiver<Out>) {
     unbounded_channel()
 }
 
-pub fn spawn(app: AppHandle, url: String, lang: String, rt: Arc<Runtime>, rx: UnboundedReceiver<Out>) {
-    tauri::async_runtime::spawn(run(app, url, lang, rt, rx));
+pub fn spawn(app: AppHandle, url: String, rt: Arc<Runtime>, rx: UnboundedReceiver<Out>) {
+    tauri::async_runtime::spawn(run(app, url, rt, rx));
 }
 
 async fn run(
     app: AppHandle,
     url: String,
-    lang: String,
     rt: Arc<Runtime>,
     mut rx: UnboundedReceiver<Out>,
 ) {
@@ -69,12 +68,15 @@ async fn run(
         log::info!("connected to {url}");
         let (mut sink, mut stream) = ws.split();
 
+        let prefs = rt.prefs();
         let hello = ClientMsg::Hello {
             protocol: PROTOCOL_VERSION,
             client_version: env!("CARGO_PKG_VERSION").into(),
             os: "windows".into(),
-            reply_language: lang.clone(),
+            reply_language: prefs.reply_language,
             capabilities: vec![LOCAL_ROUTING.into()],
+            speech_languages: prefs.speech_languages,
+            vision: prefs.vision,
         };
         if sink.send(Message::text(serde_json::to_string(&hello).unwrap())).await.is_err() {
             continue;

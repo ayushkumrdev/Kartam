@@ -20,3 +20,24 @@ jobs:
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run pytest -q
+
+  image:
+    # The deployable image builds and answers /healthz and /metrics. Pushing it to a registry
+    # comes with the AWS deploy (CLAUDE.md, build order step 8).
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t kartam-server:ci server
+      - name: Smoke test
+        run: |
+          docker run -d --name kartam -p 8765:8765 kartam-server:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8765/healthz && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8765/healthz
+          curl -fsS http://127.0.0.1:8765/metrics | grep -q kartam_sessions
+          docker inspect --format '{{.Config.User}}' kartam | grep -qx kartam
+      - if: failure()
+        run: docker logs kartam

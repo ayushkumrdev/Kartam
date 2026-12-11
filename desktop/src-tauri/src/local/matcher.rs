@@ -26,6 +26,8 @@ struct RuleSpec {
 struct Grammar {
     filler_pattern: String,
     not_a_query_pattern: String,
+    planner_first_pattern: String,
+    deictic_slot_pattern: String,
     rules: Vec<RuleSpec>,
 }
 
@@ -34,6 +36,10 @@ struct Compiled {
     spaces: Regex,
     fillers: Regex,
     not_a_query: Regex,
+    /// Two commands in one sentence: the planner gets the whole of it.
+    planner_first: Regex,
+    /// A name that points at the screen ("this file", "wo wala"): the planner looks.
+    deictic: Regex,
     rules: Vec<(String, Regex)>,
 }
 
@@ -48,6 +54,8 @@ fn compiled() -> &'static Compiled {
             spaces: rx(r"\s+"),
             fillers: rx(&g.filler_pattern),
             not_a_query: rx(&g.not_a_query_pattern),
+            planner_first: rx(&g.planner_first_pattern),
+            deictic: rx(&g.deictic_slot_pattern),
             rules: g
                 .rules
                 .iter()
@@ -82,7 +90,7 @@ pub fn normalize(text: &str) -> String {
 pub fn match_command(text: &str) -> Option<Match> {
     let c = compiled();
     let norm = normalize(text);
-    if norm.is_empty() {
+    if norm.is_empty() || c.planner_first.is_match(&norm) {
         return None;
     }
     for (i, (intent, rx)) in c.rules.iter().enumerate() {
@@ -102,6 +110,10 @@ pub fn match_command(text: &str) -> Option<Match> {
         let rule = format!("rule{i}");
         if slots.get("q").is_some_and(|q| c.not_a_query.is_match(q)) {
             return Some(Match { intent: "media_play_pause".into(), slots: BTreeMap::new(), rule });
+        }
+        let points_at_screen = |k: &str| slots.get(k).is_some_and(|v| c.deictic.is_match(v));
+        if ["app", "q", "target"].into_iter().any(points_at_screen) {
+            return None;
         }
         return Some(Match { intent: intent.clone(), slots, rule });
     }

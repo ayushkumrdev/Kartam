@@ -272,6 +272,220 @@
    "text": "पीछे जाओ",
    "intent": "go_back",
    "slots": {}
+  },
+  {
+   "text": "set volume to 30",
+   "intent": "set_volume",
+   "slots": {
+    "n": "30"
+   }
+  },
+  {
+   "text": "set the volume to thirty percent",
+   "intent": "set_volume",
+   "slots": {
+    "n": "thirty"
+   }
+  },
+  {
+   "text": "volume tees kar do",
+   "intent": "set_volume",
+   "slots": {
+    "n": "tees"
+   }
+  },
+  {
+   "text": "वॉल्यूम तीस कर दो",
+   "intent": "set_volume",
+   "slots": {
+    "n": "तीस"
+   }
+  },
+  {
+   "text": "awaaz pachas pe karo",
+   "intent": "set_volume",
+   "slots": {
+    "n": "pachas"
+   }
+  },
+  {
+   "text": "turn the volume up",
+   "intent": "volume_up",
+   "slots": {}
+  },
+  {
+   "text": "awaaz zyada karo",
+   "intent": "volume_up",
+   "slots": {}
+  },
+  {
+   "text": "turn the volume down",
+   "intent": "volume_down",
+   "slots": {}
+  },
+  {
+   "text": "वॉल्यूम कम कर दो",
+   "intent": "volume_down",
+   "slots": {}
+  },
+  {
+   "text": "mute the volume",
+   "intent": "mute",
+   "slots": {}
+  },
+  {
+   "text": "gaana band karo",
+   "intent": "media_play_pause",
+   "slots": {}
+  },
+  {
+   "text": "गाना बंद करो",
+   "intent": "media_play_pause",
+   "slots": {}
+  },
+  {
+   "text": "stop the music",
+   "intent": "media_play_pause",
+   "slots": {}
+  },
+  {
+   "text": "pose the music",
+   "intent": "media_play_pause",
+   "slots": {}
+  },
+  {
+   "text": "play the next song on spotify",
+   "intent": "media_next",
+   "slots": {}
+  },
+  {
+   "text": "spotify pe agla gaana chalao",
+   "intent": "media_next",
+   "slots": {}
+  },
+  {
+   "text": "स्पॉटिफाई पर अगला गाना चलाओ",
+   "intent": "media_next",
+   "slots": {}
+  },
+  {
+   "text": "go back to the previous song",
+   "intent": "media_prev",
+   "slots": {}
+  },
+  {
+   "text": "google pe weather dekho",
+   "intent": "search",
+   "slots": {
+    "q": "weather"
+   }
+  },
+  {
+   "text": "गूगल पर मौसम देखो",
+   "intent": "search",
+   "slots": {
+    "q": "मौसम"
+   }
+  },
+  {
+   "text": "settings kollo",
+   "intent": "open_app",
+   "slots": {
+    "app": "settings"
+   }
+  },
+  {
+   "text": "gmail kolo",
+   "intent": "open_app",
+   "slots": {
+    "app": "gmail"
+   }
+  },
+  {
+   "text": "जीमेल कोलो",
+   "intent": "open_app",
+   "slots": {
+    "app": "जीमेल"
+   }
+  },
+  {
+   "text": "ppt kholo",
+   "intent": "open_app",
+   "slots": {
+    "app": "ppt"
+   }
+  },
+  {
+   "text": "open powerpoint",
+   "intent": "open_app",
+   "slots": {
+    "app": "powerpoint"
+   }
+  },
+  {
+   "text": "play rock and roll",
+   "intent": "play_youtube",
+   "slots": {
+    "q": "rock and roll"
+   }
+  },
+  {
+   "text": "search for salt and pepper",
+   "intent": "search",
+   "slots": {
+    "q": "salt and pepper"
+   }
+  },
+  {
+   "text": "translate this to Hindi",
+   "intent": "translate",
+   "slots": {
+    "what": "this",
+    "lang": "hindi"
+   }
+  },
+  {
+   "text": "Translate this page into Tamil",
+   "intent": "translate",
+   "slots": {
+    "what": "this page",
+    "lang": "tamil"
+   }
+  },
+  {
+   "text": "translate to english",
+   "intent": "translate",
+   "slots": {
+    "lang": "english"
+   }
+  },
+  {
+   "text": "ise hindi mein translate karo",
+   "intent": "translate",
+   "slots": {
+    "lang": "hindi"
+   }
+  },
+  {
+   "text": "iska hindi mein anuvad karo",
+   "intent": "translate",
+   "slots": {
+    "lang": "hindi"
+   }
+  },
+  {
+   "text": "इसका हिंदी में अनुवाद करो",
+   "intent": "translate",
+   "slots": {
+    "lang": "हिंदी"
+   }
+  },
+  {
+   "text": "इसे अंग्रेज़ी में ट्रांसलेट करो",
+   "intent": "translate",
+   "slots": {
+    "lang": "अंग्रेज़ी"
+   }
   }
  ]
 }

@@ -87,6 +87,12 @@ fn target_text(action: &Action) -> String {
     if let Some(n) = t.get("element").and_then(|v| v.as_u64()) {
         parts.extend(crate::tools::element_label(n as usize));
     }
+    // A click by sight is judged by what is really under the point, too.
+    if let Some(p) = t.get("point").and_then(|v| v.as_array()) {
+        if let [Some(x), Some(y)] = [p.first().and_then(|v| v.as_i64()), p.get(1).and_then(|v| v.as_i64())] {
+            parts.extend(crate::tools::point_label([x as i32, y as i32]));
+        }
+    }
     parts.join(" ")
 }
 
@@ -160,6 +166,8 @@ const YES_VALID_FOR: Duration = Duration::from_secs(60);
 pub struct ConfirmGate {
     asking: bool,
     yes_at: Option<Instant>,
+    /// The yes the last confirmed action used, in case that action did nothing.
+    used: Option<Instant>,
 }
 
 impl ConfirmGate {
@@ -189,7 +197,21 @@ impl ConfirmGate {
 
     /// Use up the last yes, if it is recent enough.
     pub fn take_yes(&mut self) -> bool {
-        matches!(self.yes_at.take(), Some(t) if t.elapsed() <= YES_VALID_FOR)
+        match self.yes_at.take() {
+            Some(t) => {
+                self.used = Some(t);
+                t.elapsed() <= YES_VALID_FOR
+            }
+            None => false,
+        }
+    }
+
+    /// The confirmed action found nothing to act on ("not_found"): the yes still stands for
+    /// the same click made by sight, within the same time limit.
+    pub fn give_back(&mut self) {
+        if let Some(t) = self.used.take() {
+            self.yes_at = Some(t);
+        }
     }
 
     /// Run the laptop's checks. Err carries the reason to speak and report to the server.
@@ -278,6 +300,23 @@ mod tests {
         // An answer with no question open counts for nothing.
         assert!(!gate.answered("yes"));
         assert!(gate.enforce(&send).is_err());
+    }
+
+    #[test]
+    fn a_yes_comes_back_when_the_action_found_nothing() {
+        let mut gate = ConfirmGate::default();
+        let send = click("Send");
+        gate.give_back();
+        assert!(gate.enforce(&send).is_err(), "nothing to give back before any yes");
+        gate.asked();
+        assert!(gate.answered("haan"));
+        assert!(gate.enforce(&send).is_ok());
+        gate.give_back(); // the click by name found nothing
+        assert!(gate.enforce(&send).is_ok(), "the same yes, for the click by sight");
+        gate.give_back();
+        gate.give_back();
+        assert!(gate.enforce(&send).is_ok());
+        assert!(gate.enforce(&send).is_err(), "given back once, used once");
     }
 
     #[test]

@@ -28,11 +28,15 @@ PLAN_CASES = ROOT / "tests" / "plan_cases.json"
 
 # Extra commands that exercise plan details (rounding, numbers, unknown apps, urls).
 EXTRA_PLAN_TEXTS = [
+    "translate this", "translate the page to marathi", "english mein translate kar do",
     "volume up by 5", "volume up by 15", "volume down by 25", "volume up by २०",
     "volume up by 100", "scroll up by 3", "open example.com", "open https://example.org/x",
     "open some unknown app", "open the notepad app", "open gmail", "open settings",
     "play arijit singh songs", "search 2 + 2 = ?", "type नमस्ते दुनिया", "click the OK button",
-    "उसे भेजो", "undo",
+    "उसे भेजो", "undo", "set volume to 75", "volume sau kar do", "volume 150",
+    # Must reach the planner on both sides (None everywhere).
+    "YouTube kholo aur Arijit Singh search karo", "open notepad and type hello",
+    "open this new CLAUDE.md file", "wo wala video chalao", "click that button",
 ]
 
 

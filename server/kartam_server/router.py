@@ -24,6 +24,8 @@ from typing import Protocol
 import httpx
 import structlog
 
+from .models import ModelChain, post_chat
+
 log = structlog.get_logger()
 
 INTENTS = ("chat", "task", "live", "clock", "dismiss")
@@ -83,8 +85,10 @@ class EnsembleRouter:
                  embed_models: tuple[str, str] = ("param2-embedding", "cache-embedding"),
                  examples_file: Path = EXAMPLES_FILE, timeout: float = 4.0, k: int = 3,
                  shots: int = 12, transport: httpx.AsyncBaseTransport | None = None,
-                 budget: float = 1.5):
+                 budget: float = 1.5, chain: ModelChain | None = None):
         self.llm_model, self.embed_models = llm_model, embed_models
+        # Shared with the planner: once it found a model down, the router asks the next one.
+        self.chain = chain or ModelChain([llm_model])
         self.budget = budget  # seconds to wait for members before voting with what's in
         self.examples_file, self.k, self.shots = examples_file, k, shots
         self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
@@ -154,13 +158,13 @@ class EnsembleRouter:
     async def _llm(self, text: str, nearest: list[int]) -> str:
         shots = "\n".join(f'"{self.labels[j][1]}" -> {self.labels[j][0]}'
                           for j in reversed(nearest))
-        body = {"model": self.llm_model, "temperature": 0, "max_tokens": 20,
+        body = {"temperature": 0, "max_tokens": 20,
                 "chat_template_kwargs": {"enable_thinking": False},
                 "response_format": {"type": "json_schema",
                                     "json_schema": {"name": "intent", "schema": _SCHEMA}},
                 "messages": [{"role": "system", "content": _PROMPT + shots},
                              {"role": "user", "content": text}]}
-        r = await self.client.post("/v1/chat/completions", json=body)
+        r = await post_chat(self.client, self.chain, body)
         r.raise_for_status()
         content = r.json()["choices"][0]["message"]["content"] or ""
         intent = json.loads(content[content.find("{"):content.rfind("}") + 1])["intent"]

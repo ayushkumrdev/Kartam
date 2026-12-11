@@ -33,6 +33,9 @@ from kartam_server.asr import OpenAICompatibleAsr  # noqa: E402
 from kartam_server.config import settings  # noqa: E402
 from kartam_server.planner import OpenAIPlanner, PlannerContext, parse_action  # noqa: E402
 
+# The user's language: the first of KARTAM_ASR_LANGUAGES ("hi,en" -> "hi").
+ASR_LANGUAGE = settings.asr_languages.split(",")[0].strip() or None
+
 PLANNER_TARGET_MS = 1500
 VISION_MODEL = settings.vision_model
 
@@ -96,7 +99,7 @@ async def bench_planner(concurrency: int) -> dict:
 
 async def bench_asr(audio_dir: Path) -> dict:
     asr = OpenAICompatibleAsr(settings.asr_url or settings.planner_url, settings.asr_model,
-                              settings.asr_api_key, language=settings.asr_language or None,
+                              settings.asr_api_key, language=ASR_LANGUAGE or None,
                               timeout=60)
     results = []
     for wav in sorted(audio_dir.glob("*.wav")):
@@ -109,7 +112,7 @@ async def bench_asr(audio_dir: Path) -> dict:
                 "/v1/audio/transcriptions",
                 files={"file": (wav.name, data, "audio/wav")},
                 data={"model": settings.asr_model,
-                      **({"language": settings.asr_language} if settings.asr_language else {})})
+                      **({"language": ASR_LANGUAGE} if ASR_LANGUAGE else {})})
             ms = (time.perf_counter() - t) * 1000
             if r.status_code != 200:
                 results.append({"file": wav.name, "ok": False, "ms": ms,
@@ -122,7 +125,7 @@ async def bench_asr(audio_dir: Path) -> dict:
             results.append({"file": wav.name, "ok": False, "error": str(e)[:160]})
     ok = [r for r in results if r["ok"]]
     cers = [r["cer"] for r in ok if r.get("cer") is not None]
-    return {"model": settings.asr_model, "language": settings.asr_language, "cases": results,
+    return {"model": settings.asr_model, "language": ASR_LANGUAGE, "cases": results,
             "ok_rate": len(ok) / len(results) if results else 0,
             "mean_cer": statistics.mean(cers) if cers else None,
             "p50_ms": pct([r["ms"] for r in ok], 50), "p95_ms": pct([r["ms"] for r in ok], 95)}

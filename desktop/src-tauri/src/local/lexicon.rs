@@ -22,6 +22,8 @@ pub struct App {
 pub struct Lexicon {
     pub apps: Vec<App>,
     pub numbers: HashMap<String, i64>,
+    /// "hindi", "अंग्रेज़ी", "tamil" → language code.
+    pub languages: HashMap<String, String>,
     pub phrases: HashMap<String, HashMap<String, String>>,
 }
 

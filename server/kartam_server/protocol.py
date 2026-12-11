@@ -32,6 +32,11 @@ class Tool(StrEnum):
     READ_SCREEN = "read_screen"  # args: {scope: window|focused|selection}
     WAIT_FOR = "wait_for"  # args: {target: Target, timeout_ms}
     LOOK = "look"  # args: {}: wait a moment, then report what is on screen (numbered)
+    SET_VOLUME = "set_volume"  # args: {level: 0-100}, exact, through Windows Core Audio
+    # args: {}: picture of the foreground window -> data {image: base64 PNG, width, height}.
+    # Server-only (the vision fallback), never chosen by the planner; the desktop refuses it
+    # unless the user switched vision on.
+    CAPTURE = "capture"
     ASK_USER = "ask_user"  # args: {question, kind: confirm|choice|free}
     DONE = "done"  # args: {say}
 
@@ -50,6 +55,8 @@ class Target(BaseModel):
     index: int = 0  # nth match in reading order
     description: str | None = None  # free text for the vision model if the tree has no match
     element: int | None = None  # number from the last "Things on screen" list (1-based)
+    # Where the vision model saw it: x, y on a 0-1000 scale of the last `capture`.
+    point: list[int] | None = None
 
 
 class Action(BaseModel):
@@ -72,6 +79,18 @@ class Hello(BaseModel):
     # recognition the server only sends `heard` (final); the desktop either acts on it or
     # sends the text back as a `transcript` for the planner.
     capabilities: list[str] = Field(default_factory=list)
+    # Languages the user speaks, theirs first ("hi", "ta", ...); English is always heard too.
+    speech_languages: list[str] = Field(default_factory=list)
+    vision: bool = False  # the user allows a picture of the window when the list has no match
+
+
+class Prefs(BaseModel):
+    """The user changed a setting in the main window. Only the fields given change."""
+
+    type: Literal["prefs"] = "prefs"
+    reply_language: str | None = None
+    speech_languages: list[str] | None = None
+    vision: bool | None = None
 
 
 class AudioStart(BaseModel):
@@ -121,7 +140,7 @@ class Cancel(BaseModel):
 
 
 ClientMessage = Annotated[
-    Hello | AudioStart | AudioEnd | Transcript | Observation | UserReply | Cancel,
+    Hello | Prefs | AudioStart | AudioEnd | Transcript | Observation | UserReply | Cancel,
     Field(discriminator="type"),
 ]
 client_message = TypeAdapter(ClientMessage)

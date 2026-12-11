@@ -19,15 +19,23 @@ class Settings(BaseSettings):
     planner_model: str = "bharatgen-param"
     planner_thinking: bool = False  # Param's reasoning mode: far too slow for live commands
     planner_api_key: str = "EMPTY"  # set via KARTAM_PLANNER_API_KEY; never commit it
+    # Tried in order when the planner/chat model fails (models.py); a failed model is skipped
+    # for a minute. 2026-12-11: Param stopped answering while these two kept working.
+    text_fallback_models: str = "gemma-4-31b,Qwen3.8-27B"
     asr_url: str | None = None  # Mancha, same base URL
-    asr_model: str = "shrutam-2.5"
-    # Empty = auto-detect. shrutam-2.5 handles Hindi, Hinglish and English on auto
-    # (2026-12-10); shrutam2 wrote English in Devanagari, so don't use it for commands.
-    asr_language: str | None = None
+    # Indic Conformer, called once per language in asr_languages (the user's first) at the same
+    # time; the matcher picks the transcript. Measured in asr.py: 35/40 commands right, against
+    # 22/40 for shrutam-2.5 on auto-detect. Empty asr_languages = one call, auto-detect.
+    asr_model: str = "indic-transcribe-flex"
+    asr_languages: str = "hi,en"
+    asr_fallback_model: str = "shrutam-2.5"  # only when every pinned call failed; "" = none
+    asr_timeout_s: float = 8.0
     asr_api_key: str = "EMPTY"  # set via KARTAM_ASR_API_KEY; never commit it
     # Chosen by scripts/bench_mancha.py on 2026-12-10: Patram read and located controls on a
     # screen better and 3x faster than Kimi-VL-A3B-Thinking (whose thinking can't be disabled).
     vision_model: str = "Patram1.5-7B"
+    vision_fallback_models: str = "Qwen3.8-27B"  # also 5/5 pointing, ~2.4 s (2026-12-11)
+    translate_model: str = "param-translate"  # then the text models (text_fallback_models)
     # Conversation ("hi", questions, jokes, advice). Empty = the planner model.
     chat_model: str = ""
     # Intent router's LLM member (router.py). Empty = the planner model.

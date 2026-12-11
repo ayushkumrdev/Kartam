@@ -25,8 +25,15 @@ Decisions already made:
 - **Speech recognition: Indic Conformer** (`indic-transcribe-flex`), decided 2026-12-11.
 - Vision fallback (only when the accessibility tree and OCR have no match, behind a per-user
   switch): a vision model on Mancha points at the target. Patram1.5-7B does this today (step 7).
+- **OCR needs no switch, vision does** (2026-12-11): Windows' own OCR runs on the device; the
+  picture never leaves it, only the text joins the list (like the accessibility tree). The
+  vision switch ("Look at the screen when needed", off by default) governs the one thing that
+  sends a picture anywhere: the vision model. The device refuses `capture` and point clicks
+  while it is off, whatever the server asks.
 - Planner plans several steps per call over a compact numbered element list; never one LLM call
-  per keystroke.
+  per keystroke. Built 2026-12-11: `{"steps": [...]}`, 1-4 actions, run in order; a failed
+  step, an `ask_user`, or a click by number after another step sends control back (numbers
+  change after every step). One-action replies still parse.
 - Modes: Auto / Dictation / Command (dictated text must never be executed as a command).
 - **Where it runs:** AWS is the primary site: Docker containers, 2+ replicas behind a load
   balancer (TLS, WebSocket). If AWS fails, a DNS health check moves clients to the failover
@@ -48,12 +55,20 @@ Decisions already made:
 ## Models (Mancha, OpenAI-compatible)
 
 - Base URL: `https://llm-dev-mancha.bharatgen.dev` (`/v1/chat/completions`, `/v1/audio/transcriptions`)
-- Planner: `bharatgen-param` · Speech recognition: `indic-transcribe-flex` (Indic Conformer) is
-  the decision; the code defaults to `shrutam-2.5` until step 2's switch lands (`KARTAM_ASR_MODEL`)
+- Planner: `bharatgen-param` · Speech recognition: `indic-transcribe-flex` (Indic Conformer),
+  called once per language in `KARTAM_ASR_LANGUAGES` (default `hi,en`) at the same time; the
+  matcher picks the transcript (`asr.py`). `shrutam-2.5` only when every call failed.
+- Text models fall back (`models.py`): planner, chat, router and page summaries try
+  `bharatgen-param`, then `KARTAM_TEXT_FALLBACK_MODELS` (default `gemma-4-31b,Qwen3.8-27B`). A
+  model that times out or returns 5xx is skipped for 60 s, doubling to 10 min while it stays
+  down; one list is shared, so all four jobs skip it together. Every model but the last gets
+  4 s (planner) or 5 s (summary); chat hedges a slow model with the next one after 2.5 s.
 - `bharatgen-param` is a reasoning model: always send `chat_template_kwargs.enable_thinking=false`
   (default; `KARTAM_PLANNER_THINKING`). With thinking on it never answered within 1500 tokens.
-- Speech output: Sooktam via Mancha when available. Translation: `param-translate`.
-- Documents and images: `Patram1.5-7B` (image as `data:image/png;base64,...`)
+- Speech output: Windows voices (Sooktam is not fit for live replies yet; see the table).
+- Documents and images: `Patram1.5-7B` (image as `data:image/png;base64,...`). Pointing
+  (`vision.py`): `Patram1.5-7B`, then `KARTAM_VISION_FALLBACK_MODELS` (`Qwen3.8-27B`).
+- Translation (`translate.py`): `param-translate`, then the text models.
 - Keys live ONLY in `server/.env` (git-ignored). Never write a key into code, docs, tests or commits.
 - The key issued 2026-12-10 (afternoon) has every model in the table below, including
   `shrutam-2.5`. An older key returned 403 for speech: check `/v1/models` if ASR fails.
@@ -67,17 +82,17 @@ model; one call before two. Every job below was measured on Mancha with real inp
 | Job | Uses | Why / measured |
 |---|---|---|
 | Common commands (media, volume, open, YouTube, search) | **No model**: rule matcher on the laptop | < 1 ms, offline-capable; an LLM here is pure overkill |
-| Speech → text | **Indic Conformer** (`indic-transcribe-flex`), decided 2026-12-11; `shrutam-2.5` in the code until the switch (step 2) | 2026-12-11, 8 synthetic clips (Windows English voices, Sooktam Hindi): Indic Conformer 0.8-1.9 s, `shrutam-2.5` 0.4-1.0 s; Indic Conformer got English words better ("turn the volume up" vs "turn the value map"). Its output script follows the language hint: auto wrote "Open Gmail" in Bengali script; `en` gives Latin (Hindi comes out romanised, "agla gaana chalao"); `hi` gives Devanagari. So send the user's language and normalise the script before the matcher. `shrutam2` writes English in Devanagari; `whisper-large-v3` slower |
-| What does the user want? (chat / task / live / clock / dismiss) | **Model ensemble** (`router.py`): nearest examples in `param2-embedding` + in `cache-embedding` + Param classifying with the 12 most similar examples; majority vote, Param breaks ties | 69/72 (96%) on held-out phrasings (`scripts/bench_router.py`); each alone 81-88%. ~0.8 s, run in parallel with the talker and the planner's first step (speculation). Votes with whoever answered within 1.5 s. Teach it by adding phrasings to `data/intents.json` |
-| Conversation (hi, questions, jokes, advice, follow-ups) | `bharatgen-param` as a plain chat call (`talker.py`), last 6 exchanges + date/time | ~0.4 s. Arithmetic: the model writes `[[2400*15/100]]` and a safe evaluator computes it (it said 15% of 2400 = 480). Slow replies are hedged with a second request after 2.5 s |
+| Speech → text | **Indic Conformer** (`indic-transcribe-flex`) pinned to `hi` and `en` at once, the matcher picks (`asr.py`); `shrutam-2.5` only if both fail | 2026-12-11, 40 synthetic clips (Indian-English Windows voices Heera and Ravi saying English and Hinglish, Sooktam saying Hindi), scored by the command the matcher gets: Shrutam on auto 22/40 (wrote Telugu, Kannada, Gujarati, Meitei script), Indic Conformer `hi` 24 (English comes back in Devanagari: "ओपन जीमेल"), `en` 31 (Hindi romanised, sometimes wrongly), both with the matcher picking 35; the real engine one clip at a time: 35/40, median 1.0 s, worst 7 s. Indic Conformer answers some clips with the literal text "REDACTED" (near-silence, and once a clear "awaaz kam karo"): treated as no speech. Not yet measured on a real voice. `shrutam2` writes English in Devanagari; `whisper-large-v3` slower |
+| What does the user want? (chat / task / live / clock / dismiss) | **Model ensemble** (`router.py`): nearest examples in `param2-embedding` + in `cache-embedding` + Param classifying with the 12 most similar examples (Gemma when Param fails); majority vote, the LLM breaks ties | 69/72 (96%) on held-out phrasings (`scripts/bench_router.py`); each alone 81-88%. ~0.8 s, run in parallel with the talker and the planner's first step (speculation). Votes with whoever answered within 1.5 s. Teach it by adding phrasings to `data/intents.json` |
+| Conversation (hi, questions, jokes, advice, follow-ups) | `bharatgen-param` as a plain chat call (`talker.py`), last 6 exchanges + date/time; `gemma-4-31b` when Param fails | ~0.4 s; Gemma ~0.6 s (2026-12-11, while Param was down). Arithmetic: the model writes `[[2400*15/100]]` and a safe evaluator computes it (it said 15% of 2400 = 480). Slow replies are hedged with a second request after 2.5 s |
 | Time and date | Routed by the model; answered from the clock | Param said "December twenty sixth" on 10 December with the date in its prompt |
 | Weather, news, scores, prices | Routed by the model; opens a Google search | Never guess live facts |
-| Plan a new task | `bharatgen-param`, thinking OFF, per-tool JSON schema | p95 ~1.1 s, 100% valid JSON, ~70% sensible first step. Thinking on: never answered. `param-17B-*` variants: same quality, slower tails |
+| Plan a new task | `bharatgen-param`, thinking OFF, per-tool JSON schema; `gemma-4-31b`, then `Qwen3.8-27B` when it fails | 2026-12-10: p95 ~1.1 s, 100% valid JSON, ~70% sensible first step. Thinking on: never answered. `param-17B-*` variants: same quality, slower tails. 2026-12-11, same 20 cases (`tests/planner_bench.json`), 20 at once: `gemma-4-31b` 20/20 sensible, median 1.1 s, p95 2.7 s; `Qwen3.8-27B` 19/20, median 1.8 s, p95 2.3 s; `bharatgen-param` and `gpt-oss-120b` 0/20, no reply within 30 s (still none to "say hello" in 60 s). Several steps per call (2026-12-11, same 20, through the fallback with Param down): 20/20 sensible first step, 9 replies with 2-3 steps (open_app → type_text → done; ctrl+a → ctrl+c → done); median 7.1 s only because all 20 waited out Param's 4 s at once (later calls skip it) |
 | "Read this page" | `bharatgen-param` summarising the UIA text (readout.py) | 0.7-0.9 s; 3-sentence spoken summary in Hindi/English. Text in, no screenshot |
-| See and point beyond UIA (vision fallback) | `Patram1.5-7B`: reads screens and points | Reads a screen fully in 0.4-0.7 s. Points correctly when its answer is read as **0-1000 coordinates**, not pixels: 2026-12-11, real File Explorer window (1918x1018), 5/5 hits including two icon-only buttons (Delete, Refresh), 1.2-2.2 s with 15 requests in flight. The 2026-12-10 "failure" (x=0, 30-60 s) read its answers as pixels on a slow Mancha day. `Qwen3.8-27B` also 5/5 (~2.4 s); `gemma-4-31b` 3/5 (missed both icons); `Kimi-VL-A3B-Thinking` unusable (thinking can't be disabled) |
-| Translate selected text | `param-translate` with an explicit "Translate to Hindi:" prefix | 0.75-0.86 s, good Hindi; strip its empty `<think>` block. Without the prefix it mixes scripts |
-| Spoken replies | Windows voices (laptop) | `sooktam2` takes ~8 s per sentence and garbled 3 of 6 test sentences: not for live replies yet |
-| Not used yet | `gpt-oss-120b` (text only; benchmark as planner if Param's plan quality stays low), `Qwen3.8-27B` (pointing backup), `gemma-4-31b`; embeddings/rerank and jev-* (no job needs them yet) | Revisit embeddings for fuzzy app/plan lookup only if the alias table proves too small |
+| See and point beyond UIA (vision fallback) | `Patram1.5-7B`: reads screens and points | Reads a screen fully in 0.4-0.7 s. Points correctly when its answer is read as **0-1000 coordinates**, not pixels: 2026-12-11, real File Explorer window (1918x1018), 5/5 hits including two icon-only buttons (Delete, Refresh), 1.2-2.2 s with 15 requests in flight. The 2026-12-10 "failure" (x=0, 30-60 s) read its answers as pixels on a slow Mancha day. `Qwen3.8-27B` also 5/5 (~2.4 s); `gemma-4-31b` 3/5 (missed both icons); `Kimi-VL-A3B-Thinking` unusable (thinking can't be disabled). The wording matters (2026-12-11, synthetic bill screen): "Find: X ... normalised to 0-1000" gave Patram 2/5 (it answers `{"x": 0, "y": 0}` when unsure); "Where is X? ... the centre of it, on a 0-1000 scale ... if it is not there, reply -1" gave Patram and Qwen 6/6, the missing target included (without that clause Patram pointed at the middle of the screen). Thinking off, or Qwen returns no text. 0.4-1.1 s |
+| Translate selected text | `param-translate` with an explicit "Translate to Hindi:" prefix (`translate.py`); the text models when it fails | 0.75-0.86 s, good Hindi; strip its empty `<think>` block. Without the prefix it mixes scripts. 2026-12-11 through `translate.py`: Hindi, English, Tamil, Marathi all right, 0.6-1.2 s |
+| Spoken replies | Windows voices (laptop) | `sooktam2`, 2026-12-11: no streaming (the first byte comes when the whole clip is done), 3.4-8.8 s per line; "Three hundred and sixty" came back as 9 s of silence, an English line with 1.8 s of silence in front; Hindi read back by Indic Conformer: 2 of 3 lines exact, one garbled. Not for live replies |
+| Not used yet | `gpt-oss-120b` (not answering, 2026-12-11); `param2-rerank` (no job yet); `shrutam2`, `whisper-large-v3`, `Kimi-VL-A3B-Thinking`, `param-17B-*` (measured, beaten); `jev-17b`, `jev-1b`, `jev-xdec-1b` | The jev models return HTTP 500 on chat, completion and embedding calls (2026-12-11): listed but not running; ask the Mancha team |
 
 ## Repo layout
 
@@ -102,10 +117,16 @@ cd server && uv run uvicorn kartam_server.app:app --port 8765
 cd desktop && pnpm install && pnpm check            # overlay type-check
 cd desktop && pnpm dev   # UI in a browser, no Rust: localhost:1420/?window=main or ?window=overlay&demo
 cd desktop/src-tauri && cargo clippy --all-targets && cargo test
+cd desktop/src-tauri && cargo test -- --ignored --nocapture   # live capture + OCR on this desktop
+docker build -t kartam-server server && docker run -p 8765:8765 --env-file server/.env kartam-server
 ```
 
-Windows-only Rust code (`#[cfg(windows)]`) is only compiled by the Windows CI job. Before
-pushing Windows code, check API signatures against the `windows` 0.61 crate source in
+Rust is installed on the dev machine (2026-12-11, rustup stable MSVC). This folder's path is
+long: set `CARGO_TARGET_DIR` to a short path or the linker fails (LNK1104). `pnpm check` fails
+here too (`#compiler/builders`): run `svelte-check` on a copy of `desktop/` in a short path.
+
+Windows-only Rust code (`#[cfg(windows)]`) compiles on a Windows machine and in the Windows CI
+job, not on Linux or macOS. Before pushing Windows code, check API signatures against the `windows` 0.61 crate source in
 `~/.cargo/registry` (e.g. `VARIANT` lives in `Win32::System::Variant` and needs `Win32_System_Ole`).
 
 ## Rules
@@ -150,26 +171,32 @@ that work today, preferences (spoken answers, sound cues, reduce motion), shortc
 2. **Streaming audio: partly.** Done: audio streamed in 20 ms chunks while the user speaks;
    energy endpointer with adaptive noise floor (0.9 s pause, 20 s cap, silence never sent).
    Left: Silero VAD; partial transcripts (ASR is one call after the turn); end the turn as soon
-   as a complete command is heard. Switch to Indic Conformer: send the user's language instead
-   of auto-detect; normalise the transcript's script before the matcher (one form for Latin,
-   Devanagari and other Indic scripts, which "any Indian language" needs anyway); measure on
-   real recorded speech; then make it the default, `shrutam-2.5` as fallback. It is about twice
-   as slow as Shrutam on short clips, so streaming matters more.
+   as a complete command is heard (both need streaming transcription from Mancha).
+   Indic Conformer switch done 2026-12-11 (`asr.py`): pinned to `hi` and `en` at once, the
+   matcher picks; stray Brahmic scripts mapped to Devanagari; "REDACTED" read as silence;
+   Shrutam only when both calls fail. The user's language comes from the device (2026-12-11):
+   "I speak" and "Kartam answers in" in the main window, sent in `Hello` and as `prefs` when
+   changed; the recogniser pins that language plus English (any of 22 Indian languages);
+   `KARTAM_ASR_LANGUAGES` is only the default. "kolo", "kollo" open apps too.
+   Left: measure on a real voice.
 3. **App APIs: partly.** Done: URI schemes (WhatsApp, Spotify, ms-settings); media and volume
    through media keys (volume is set by key presses, 2 points each).
-   Left: Core Audio (exact volume), media session API, Windows Search, Office COM, MCP
-   connectors. Open files by name: `open_file` looks in recent files and Desktop, Documents,
-   Downloads; document types only; the path is resolved on the device, never taken from speech
-   or the model. Add PowerPoint (`powerpnt`, "ppt") to the lexicon. A set-volume rule ("volume
-   30 kar do", "set volume to 30"): no rule matches it today, though the deck shows it running
-   on the device. Also missed today: "turn the volume up"; "play the next song on Spotify" goes
-   to YouTube.
+   Exact volume through Core Audio (`tools/sound.rs`, `set_volume`, 0 mutes): "volume 30 kar
+   do", "set volume to 30", "awaaz tees pe karo" (2026-12-11). 17 more apps in the lexicon
+   (PowerPoint, Outlook, Teams, VS Code, Paint, Camera, Photos, Store, Clock, Snipping Tool,
+   Maps, Drive, Docs, Calendar, Meet, WhatsApp Web, IRCTC); "turn the volume up", "stop the
+   music", "play the next song on Spotify", "google pe weather dekho" now match.
+   Left: media session API, Windows Search, Office COM, MCP connectors. Open files by name:
+   `open_file` looks in recent files and Desktop, Documents, Downloads; document types only;
+   the path is resolved on the device, never taken from speech or the model.
 4. **Screen perception on the device: partly.** Done: one cached UIA query over the foreground
    window (up to 80 elements of 12 clickable control types), numbered, re-listed after every
    action; a click re-checks the name at that point (`a55601d`).
+   OCR (2026-12-11, `tools/ocr.rs`): when the list has fewer than 8 things, and on `look`,
+   Windows' OCR reads the window in front and adds each line no listed control already covers
+   as a `text` element (clickable by number). Measured on this machine: capture 30 ms, OCR
+   100 ms; that window had only 5 UIA elements.
    Left, in this order:
-   - OCR words and lines as extra numbered elements when the tree is thin (Windows.Media.Ocr,
-     on the device, no model). Today plain text and custom-drawn UIs are invisible to Kartam.
    - Measure Electron/Chromium apps (Claude, Slack, VS Code): they may expose only part of their
      tree until accessibility is switched on.
    - Postcondition checks (did the expected change happen?). `open_app`'s Start-search fallback
@@ -177,18 +204,31 @@ that work today, preferences (spoken answers, sound cues, reduce motion), shortc
    - Screen-change awareness: re-list when the window or title changes, say when a dialog
      opens; event-fed screen mirror; the browser URL read from the address bar; `drag`.
 5. **Param planner: partly.** Done: numbered element list, JSON schema per tool, thinking off,
-   stable system prompt first and screen last, 15-step cap.
-   Left: several steps per call (today one action per call); learned saved plans; measure
-   whether Mancha caches the prompt prefix. Compound requests ("X kholo aur Y kholo") must reach
-   the planner: today the device matcher takes the whole sentence as one app name. A leading
-   "Kartam" is stripped as a filler even when it is part of what to open. Requests that point
-   at the screen ("this", "ye", "is", "wala", "new") must go to the planner with the screen
-   list, never to the device matcher: today "open this new CLAUDE.md file" becomes a Start
-   menu search for "this new claude.md file" instead of a click on the file in the window.
+   stable system prompt first and screen last, 15-step cap (now counting actions, not calls).
+   2026-12-11: several checked steps per call (Decisions above); the planner sees the user's
+   answer to its own question (before, history said only "ask_user -> ok"); a bare
+   "mail.google.com" becomes an https link; "Maine list bana di"-style confirmations from the
+   model are shown, not spoken (silent on success). Compound requests (a verb on both sides of
+   and/aur/phir) and requests that point at the screen (this, ye, is, wala, "on the screen") go
+   to the planner from both matchers; "play rock and roll" still matches.
+   Left: learned saved plans; measure whether Mancha caches the prompt prefix. A leading
+   "Kartam" is stripped as a filler even when it is part of what to open.
 6. **Dictation / Command modes, correction, element navigation, selection actions: not started.**
-   `param-translate` is chosen but not wired; translation today is only a chat answer.
-7. **Seeing beyond the tree: pointing model + screen parser. Not started; unblocked** (the
-   pointing model is on Mancha now). `look` just re-lists the screen. Target design
+   Translation wired (2026-12-11): "translate this to Hindi", "ise hindi mein translate karo",
+   "इसका हिंदी में अनुवाद करो" read the selected text on the device (UIA text selection; "this
+   page" reads the window) and `param-translate` translates it into any of 12 languages; the
+   answer is spoken. Nothing selected: Kartam says so. "translate hello to hindi" stays chat.
+7. **Seeing beyond the tree: pointing model + screen parser. Partly** (2026-12-11).
+   Done: a click whose target isn't found by name ("not_found"), with the user's vision switch
+   on → the device captures the window in front (PrintWindow, so nothing else on screen is in
+   it; PNG, longer side ≤ 1600 px; in memory only) → `vision.py` asks Patram (then Qwen) where
+   it is → the device clicks there if that window is still in front. The device judges what
+   is under the point with UIA and its own safety rules (a point on "Send" needs a yes); a yes
+   for a click that found nothing stands for the click by sight. The planner can click by
+   `description` for things the list lacks. `look` also runs OCR.
+   Left: the screen parser; measure pointing on dense screens; a verify step after a click by
+   sight; DPI and several monitors (the app is per-monitor DPI aware, so rectangles are
+   physical pixels; untested on a second monitor). Target design
    (`docs/SCREEN_UNDERSTANDING.md`, the deck's grounding slide): the numbered list first
    (UIA → OCR), vision only when nothing in it matches.
    See: UIA → OCR → vision. Act: pick → re-resolve → invoke → real click → verify.
@@ -204,24 +244,35 @@ that work today, preferences (spoken answers, sound cues, reduce motion), shortc
      only if Patram falls short on the task suite.
    - Screenshots only on demand, focused window only (PrintWindow or Windows.Graphics.Capture,
      so no other window is included), never stored or logged, behind the per-user vision switch.
-   - Device side: window capture, 0-1000 → pixel conversion (with DPI), the `source: vision`
-     element merged into the list, the verify step.
-8. **Production: not started.** Google sign-in (replaces device keys), Postgres (users, devices,
-   audit), Docker on AWS with NeSA failover, Prometheus `/metrics` and logs, circuit breaker on
-   Mancha calls, signed installer and auto-update, settings and first-run setup (the main
-   window has the first preferences; language, server and sign-in settings still to add), retention,
-   full test suite with the end-to-end task suite as the release gate.
+   - Device side: done except the `source: vision` element in the list and the verify step.
+8. **Production: partly.** Done 2026-12-11: circuit breaker on Mancha calls (`models.py`,
+   `asr.py`); Prometheus `/metrics` (`metrics.py`: devices connected, commands by route and
+   outcome, command and speech-to-text time, Mancha time and failures per model; no words, no
+   device ids; keep it off the public listener); `server/Dockerfile` (non-root, healthcheck,
+   settings only from env) and a CI job that builds it and checks `/healthz` and `/metrics`;
+   language and vision settings in the main window.
+   Left: Google sign-in (replaces device keys), Postgres (users, devices, audit), push the image
+   and deploy on AWS with NeSA failover, signed installer and auto-update, first-run setup
+   (server and sign-in settings), retention, full test suite with the end-to-end task suite as
+   the release gate.
 
 Start the end-to-end task suite early (about 30 everyday tasks on a clean Windows VM, judged by
 end state) and grow it with each step, so every step is measured; step 8 makes it the gate.
 
-Drift to fix: model prompts still describe the user as blind or low-vision (`planner.py`,
-`readout.py`, `talker.py`, `earcons.ts`). Kartam is for everyone.
 
 ### Open decisions
 
-- (none open) Model policy and speech recognition were settled on 2026-12-11; see
-  "Decisions already made".
+- **Model-first, UFO2-style re-plan** (proposed 2026-12-11, waiting for the go-ahead): the
+  rulebook shrinks to a fast lane of about 10 commands (stop, pause/play, next/previous,
+  volume, mute); everything else goes to the planner; several checked actions per call;
+  hybrid seeing (UIA + OCR + vision parser merged into one list) and hybrid actions (app APIs
+  before clicks); successful runs saved as skills and shown to the planner; the app list read
+  from the device. Safety stays hardcoded. Asked of Mancha: OmniParser v2, tool calling and
+  prefix caching on gpt-oss-120b and Qwen3.8-27B, UI-TARS-1.5-7B, Kokoro-82M and
+  indic-parler-tts, streaming transcription, the "REDACTED" fix, a rate limit for 5-10 calls
+  per request. Already built because the build order had them anyway (2026-12-11): several
+  checked actions per call, OCR in the list, the vision fallback. Still waiting on the
+  go-ahead: shrinking the rulebook, skills from successful runs, the app list from the device.
 
 ### Ideas inbox
 
@@ -231,5 +282,3 @@ it is for later, leave it here marked "later".
 
 - 2026-12-11 Microphone level from `audio.rs` to the overlay (a `kartam://level` event every
   ~50 ms) so the petals open with the user's voice; `Mark.svelte` already takes `level`. Step 2.
-- 2026-12-11 Matcher gaps seen while choosing the app's examples: "google pe weather dekho"
-  searches for "pe weather dekho"; "गाना बंद करो" goes to the planner. Step 3.

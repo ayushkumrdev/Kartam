@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from urllib.parse import quote_plus
 
-from .lexicon import find_app, parse_number, phrase
+from .lexicon import LANGUAGES, find_app, parse_number, phrase
 from .matcher import Match
 from .protocol import Action, Target, Tool
 
@@ -47,6 +47,11 @@ def build(m: Match, lang: str = "hi") -> Plan | None:
             presses = max(1, min(50, round(pct / VOLUME_STEP)))
             key = "volume_up" if m.intent == "volume_up" else "volume_down"
             return Plan([keys(key, repeat=presses)])
+        case "set_volume":
+            level = parse_number(s.get("n"), default=-1)
+            if not 0 <= level <= 100:
+                return None  # not a level the speaker has: let the planner ask
+            return Plan([Action(tool=Tool.SET_VOLUME, args={"level": level})])
         case "mute":
             return Plan([keys("volume_mute")])
         case "undo":
@@ -77,6 +82,11 @@ def build(m: Match, lang: str = "hi") -> Plan | None:
                                                          "amount": amount})])
         case "read_screen":
             return Plan([Action(tool=Tool.READ_SCREEN, args={"scope": "window"})])
+        case "translate":
+            to = LANGUAGES.get(s.get("lang", ""), "hi")
+            scope = "window" if s.get("what") in ("this page", "the page") else "selection"
+            return Plan([Action(tool=Tool.READ_SCREEN, args={"scope": scope,
+                                                              "translate_to": to})])
         case "open_app":
             return _open(s["app"], lang)
         case "focus_app":

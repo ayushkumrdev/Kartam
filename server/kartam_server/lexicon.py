@@ -41,6 +41,9 @@ FILLERS: tuple[str, ...] = tuple(_LEX["fillers"])
 
 NUMBERS: dict[str, int] = dict(_LEX["numbers"])
 
+# Language names people say ("hindi", "अंग्रेज़ी", "tamil") → language code.
+LANGUAGES: dict[str, str] = dict(_LEX["languages"])
+
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 

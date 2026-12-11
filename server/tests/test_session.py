@@ -138,7 +138,7 @@ class FakeAsr:
     def __init__(self, text):
         self.text = text
 
-    async def transcribe(self, audio, codec, sample_rate):
+    async def transcribe(self, audio, codec, sample_rate, languages=None):
         return self.text
 
 
@@ -325,3 +325,112 @@ async def test_kill_switch_stops_silently_but_spoken_stop_confirms():
         await s.on_message(Cancel(quiet=quiet))
         assert any(isinstance(m, Say) for m in sent) is expect_words
         assert isinstance(sent[-1], Status) and sent[-1].state == State.IDLE
+
+
+async def test_the_users_languages_reach_speech_recognition():
+    from kartam_server.protocol import AudioEnd, AudioStart, Hello, Prefs
+
+    heard_with = []
+
+    class RecordingAsr:
+        async def transcribe(self, audio, codec, sample_rate, languages=None):
+            heard_with.append(languages)
+            return "pause"
+
+    async def send(msg):
+        pass
+
+    s = Session(send, RecordingAsr(), NullPlanner())
+
+    async def speak():
+        await s.on_message(AudioStart(codec="pcm16"))
+        s.on_audio(b"\0\0" * 160)
+        await s.on_message(AudioEnd())
+        if s.task:
+            await s.task
+
+    await s.on_message(Hello(client_version="t", capabilities=["local_routing"],
+                             speech_languages=["ta"], reply_language="en"))
+    await speak()
+    await s.on_message(Prefs(speech_languages=["bn"], reply_language="hi"))
+    await speak()
+    await s.on_message(Prefs(vision=True))  # fields not given stay as they were
+    assert heard_with == [["ta"], ["bn"]]
+    assert s.lang == "hi" and s.speech_languages == ["bn"] and s.vision
+
+
+class StepsPlanner:
+    """Gives several steps per call, like the real planner can, and records what it saw."""
+
+    def __init__(self, *calls):
+        self.calls = list(calls)
+        self.seen: list = []
+
+    async def next_actions(self, ctx):
+        self.seen.append([(s.action.tool, s.ok, s.reply) for s in ctx.history])
+        return self.calls.pop(0)
+
+    async def next_action(self, ctx):
+        return (await self.next_actions(ctx))[0]
+
+
+def _a(tool, **args):
+    return Action(tool=tool, args=args)
+
+
+async def test_several_steps_from_one_planner_call():
+    d = FakeDesktop()
+    planner = StepsPlanner([_a(Tool.OPEN_APP, name="notepad"), _a(Tool.TYPE_TEXT, text="hi"),
+                            _a(Tool.DONE, say="")])
+    d.session = Session(d.send, NoAsr(), planner, action_timeout=1)
+    await run(d, "make a note that says hi")
+    assert [a.tool for a in d.actions] == [Tool.OPEN_APP, Tool.TYPE_TEXT]
+    assert d.done[-1].ok and len(planner.seen) == 1  # one call did it all
+
+
+async def test_a_failed_step_goes_back_to_the_planner():
+    d = FakeDesktop(ok=False)
+    planner = StepsPlanner([_a(Tool.OPEN_APP, name="x"), _a(Tool.TYPE_TEXT, text="never")],
+                           [_a(Tool.DONE, say="Couldn't", ok=False)])
+    d.session = Session(d.send, NoAsr(), planner, action_timeout=1)
+    await run(d, "x kholo aur likho")
+    assert [a.tool for a in d.actions] == [Tool.OPEN_APP]
+    assert planner.seen[1] == [(Tool.OPEN_APP, False, None)]
+
+
+async def test_a_numbered_click_after_another_step_waits_for_a_fresh_list():
+    d = FakeDesktop()
+    planner = StepsPlanner([_a(Tool.PRESS_KEYS, keys=["ctrl", "l"]),
+                            _a(Tool.CLICK, target={"element": 3})],
+                           [_a(Tool.DONE, say="")])
+    d.session = Session(d.send, NoAsr(), planner, action_timeout=1)
+    await run(d, "go")
+    assert [a.tool for a in d.actions] == [Tool.PRESS_KEYS]
+    assert len(planner.seen) == 2
+
+
+async def test_the_planner_sees_the_users_answer():
+    d = FakeDesktop(reply="Outlook")
+    planner = StepsPlanner([_a(Tool.ASK_USER, question="Which app?", kind="choice")],
+                           [_a(Tool.DONE, say="")])
+    d.session = Session(d.send, NoAsr(), planner, action_timeout=1, confirm_timeout=1)
+    await run(d, "email Ramesh")
+    assert planner.seen[1] == [(Tool.ASK_USER, True, "Outlook")]
+
+
+async def test_a_finished_task_stays_silent_even_if_the_model_says_so():
+    d = FakeDesktop()
+    planner = StepsPlanner([_a(Tool.OPEN_APP, name="notepad"),
+                            _a(Tool.DONE, say="Maine Notepad mein shopping list bana di")])
+    d.session = Session(d.send, NoAsr(), planner, action_timeout=1)
+    await run(d, "make a shopping list")
+    assert d.done[-1].ok and d.done[-1].text == ""
+
+
+async def test_an_answer_the_user_asked_for_is_spoken():
+    d = FakeDesktop()
+    planner = StepsPlanner([_a(Tool.READ_SCREEN, scope="window"),
+                            _a(Tool.DONE, say="The train leaves at 6:40")])
+    d.session = Session(d.send, NoAsr(), planner, action_timeout=1)
+    await run(d, "when does the train leave")
+    assert d.done[-1].text == "The train leaves at 6:40"

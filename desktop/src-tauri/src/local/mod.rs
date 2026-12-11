@@ -30,6 +30,16 @@ use lexicon::phrase;
 use matcher::Match;
 use plans::Plan;
 
+/// The user's choices from the main window that the device and the server need.
+#[derive(Debug, Clone)]
+pub struct Prefs {
+    pub reply_language: String,
+    /// Theirs first; English is always heard too.
+    pub speech_languages: Vec<String>,
+    /// A picture of the window may go to the vision model when the list has no match.
+    pub vision: bool,
+}
+
 #[derive(Default)]
 struct State {
     gate: ConfirmGate,
@@ -43,7 +53,7 @@ struct State {
 pub struct Runtime {
     app: AppHandle,
     tx: Sender,
-    lang: String,
+    prefs: Mutex<Prefs>,
     online: AtomicBool,
     /// Bumped by every new command and by stop; a running local plan checks it between steps.
     generation: AtomicU64,
@@ -64,10 +74,11 @@ pub enum Source {
 
 impl Runtime {
     pub fn new(app: AppHandle, tx: Sender, lang: String) -> Arc<Self> {
+        let prefs = Prefs { reply_language: lang, speech_languages: Vec::new(), vision: false };
         Arc::new(Self {
             app,
             tx,
-            lang,
+            prefs: Mutex::new(prefs),
             online: AtomicBool::new(false),
             generation: AtomicU64::new(0),
             status: Mutex::new(json!({ "state": "offline", "text": null })),
@@ -78,6 +89,39 @@ impl Runtime {
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn prefs(&self) -> Prefs {
+        self.prefs.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn lang(&self) -> String {
+        self.prefs.lock().unwrap_or_else(|e| e.into_inner()).reply_language.clone()
+    }
+
+    /// The main window changed a setting (or sent the saved ones at start). The server hears
+    /// about it now; a later reconnect sends it again in `Hello`.
+    pub fn set_prefs(&self, reply: Option<String>, speech: Option<Vec<String>>, vision: Option<bool>) {
+        let reply = reply.filter(|l| matches!(l.as_str(), "en" | "hi"));
+        let speech: Option<Vec<String>> = speech.map(|langs| {
+            langs.into_iter().filter(|l| !l.is_empty() && l.len() <= 3 && l.is_ascii()).take(3).collect()
+        });
+        {
+            let mut p = self.prefs.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(r) = &reply {
+                p.reply_language = r.clone();
+            }
+            if let Some(s) = &speech {
+                p.speech_languages = s.clone();
+            }
+            if let Some(v) = vision {
+                p.vision = v;
+                tools::allow_vision(v);
+            }
+        }
+        if self.online.load(SeqCst) {
+            self.send(ClientMsg::Prefs { reply_language: reply, speech_languages: speech, vision });
+        }
     }
 
     fn send(&self, msg: ClientMsg) {
@@ -152,12 +196,19 @@ impl Runtime {
 
     /// Run one action after the laptop's own safety checks. Blocking.
     pub fn run_action(&self, action: &Action) -> Outcome {
+        let confirmed = matches!(safety::check(action), Verdict::Confirm);
         let verdict = self.state().gate.enforce(action);
         if let Err(msg) = verdict {
             log::warn!("laptop safety refused {:?}: {msg}", action.tool);
             return Outcome::fail(msg);
         }
-        tools::execute(action)
+        let out = tools::execute(action);
+        // Nothing was clicked, so the user's yes was not used: it stands for the same click
+        // by sight that the server tries next.
+        if confirmed && !out.ok && out.error.as_deref() == Some("not_found") {
+            self.state().gate.give_back();
+        }
+        out
     }
 
     /// Tell the server how one of its actions went.
@@ -223,7 +274,11 @@ impl Runtime {
         if wants_summary && self.online.load(SeqCst) {
             return self.to_server(text);
         }
-        let plan = m.as_ref().and_then(|m| plans::build(m, &self.lang));
+        // Translation needs param-translate on the server: never run locally.
+        if m.as_ref().is_some_and(|m| m.intent == "translate") {
+            return self.to_server(text);
+        }
+        let plan = m.as_ref().and_then(|m| plans::build(m, &self.lang()));
         if let Some(plan) = plan {
             let verdicts: Vec<Verdict> = plan.actions.iter().map(safety::check).collect();
             if let Some(Verdict::Block(msg)) = verdicts.iter().find(|v| matches!(v, Verdict::Block(_))) {
@@ -239,7 +294,7 @@ impl Runtime {
 
     fn to_server(&self, text: &str) {
         if !self.online.load(SeqCst) {
-            return self.finish(false, &phrase("offline", &self.lang, &[]));
+            return self.finish(false, &phrase("offline", &self.lang(), &[]));
         }
         self.generation.fetch_add(1, SeqCst); // a new command replaces a local one
         self.state().server_busy = true;
@@ -314,7 +369,7 @@ impl Runtime {
             self.emit_status("acting", action.say.as_deref());
             let out = self.run_action(action);
             if !out.ok {
-                let failed = phrase("failed", &self.lang, &[]);
+                let failed = phrase("failed", &self.lang(), &[]);
                 return Some((false, out.error.filter(|e| !e.is_empty()).unwrap_or(failed)));
             }
             if action.tool == Tool::ReadScreen {
@@ -325,6 +380,6 @@ impl Runtime {
             }
         }
         let said = plan.actions.iter().rev().find_map(|a| a.say.clone());
-        Some((true, said.unwrap_or_else(|| phrase("done", &self.lang, &[]))))
+        Some((true, said.unwrap_or_else(|| phrase("done", &self.lang(), &[]))))
     }
 }

@@ -1,0 +1,13 @@
+# Only the package, pyproject.toml and uv.lock go into the image.
+.env
+*.env
+.env.*
+*.local
+devices*.json
+.venv
+__pycache__
+.pytest_cache
+.ruff_cache
+tests
+scripts
+Dockerfile

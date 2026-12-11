@@ -14,6 +14,7 @@ from typing import Protocol
 import httpx
 from pydantic import ValidationError
 
+from .models import ModelChain, post_chat
 from .protocol import Action, ScreenSummary, Tool
 
 _STR = {"type": "string"}
@@ -37,11 +38,15 @@ TOOL_ARGS: dict[Tool, tuple[dict, list[str]]] = {
     Tool.SCROLL: ({"direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
                    "amount": {"type": "integer"}}, ["direction"]),
     Tool.READ_SCREEN: ({"scope": {"type": "string",
-                                  "enum": ["window", "focused", "selection"]}}, ["scope"]),
+                                  "enum": ["window", "focused", "selection"]},
+                        "translate_to": {"type": "string",
+                                         "enum": ["hi", "en", "ta", "te", "bn", "mr", "gu",
+                                                  "kn", "ml", "pa", "or", "ur"]}}, ["scope"]),
     Tool.ASK_USER: ({"question": _STR,
                      "kind": {"type": "string", "enum": ["confirm", "choice", "free"]}},
                     ["question"]),
     Tool.LOOK: ({}, []),
+    Tool.SET_VOLUME: ({"level": {"type": "integer", "minimum": 0, "maximum": 100}}, ["level"]),
     Tool.DONE: ({"say": _STR, "ok": {"type": "boolean"}}, ["say"]),
 }
 
@@ -62,11 +67,27 @@ ACTION_SCHEMA = {
     ]
 }
 
+# Up to this many actions per call, run in order (UFO2-style speculative steps). Each is
+# checked before it runs; a failure or a changed screen sends control back to the planner.
+MAX_STEPS = 4
+
+PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {"steps": {"type": "array", "items": ACTION_SCHEMA, "minItems": 1,
+                             "maxItems": MAX_STEPS}},
+    "required": ["steps"],
+    "additionalProperties": False,
+}
+
 SYSTEM_PROMPT = """You are Kartam, a warm, friendly personal assistant made by BharatGen. \
 You talk with the user and you operate their Windows computer for them. They speak Hindi, \
-English or a mix, and may be blind, low-vision or unable to use a mouse.
+English, another Indian language or a mix.
 
-Reply with exactly one JSON action: the single next step.
+Reply with one JSON object {"steps": [...]}: the next 1 to 4 actions, in order. Give more \
+than one only when each later step is certain without seeing the screen in between, e.g. \
+open_url then done, or press_keys ctrl+l, type_text, press_keys enter. A click by element \
+number can only be the FIRST step: the numbers change after every step. ask_user and done \
+are always the last step.
 
 The user wants something done on the computer. (Plain conversation is answered elsewhere; \
 if this turns out to be only talk, answer it with done {say}.)
@@ -84,9 +105,14 @@ a-z 0-9 volume_up volume_down volume_mute media_play_pause. Example ["ctrl","d"]
 write or type something AND the right app or field is already open. Never to answer them.
 - click {target}: target = {"element": N}, the number of the thing in the "Things on screen" \
 list. Anything in that list can be clicked: buttons, links, profiles, menu items, tabs, boxes. \
-Only when there is no list, target = {name or name_contains, role}.
+Only when there is no list, target = {name or name_contains, role}. When what you need is \
+not in the list (an icon, a picture), target = {"description": "the gear icon at the top \
+right"}: Kartam looks at the screen for it, if the user allows that.
 - look {}: wait a moment and see the screen again (after a page or dialog changes).
-- scroll {direction, amount}; read_screen {scope}; wait_for {target, timeout_ms}.
+- set_volume {level}: set the speaker volume to an exact level, 0-100.
+- read_screen {scope, translate_to}: read the window, or only the selected text, aloud as a \
+short summary; with translate_to (a language code) it is translated instead.
+- scroll {direction, amount}; wait_for {target, timeout_ms}.
 - ask_user {question, kind}: when the command is unclear or a detail is missing.
 - done {say, ok}: the task is finished (or impossible). say = only what the user asked to \
 hear: an answer, a fact you found, or why it failed. For a task that simply got done, say is \
@@ -99,7 +125,8 @@ press_keys when they do the job.
 everything clickable. Read it. If something is in the way (a "Who's using Chrome?" profile \
 picker, a sign-in or cookie popup, a dialog), deal with it first: click the right item by \
 number, or ask_user which one when there are several choices (e.g. which profile).
-- To click something, it must be in the list; if it isn't, scroll or look again.
+- To click something, use its number from the list. If it isn't in the list, look again or \
+scroll; only then click by description.
 - Only use URLs you are sure exist: youtube.com, google.com, mail.google.com, \
 calendar.google.com, web.whatsapp.com, maps.google.com, irctc.co.in. For anything else use a \
 Google search link: https://www.google.com/search?q=<words>. YouTube search: \
@@ -118,6 +145,7 @@ class Step:
     action: Action
     ok: bool | None = None
     error: str | None = None
+    reply: str | None = None  # the user's answer to an ask_user step
 
 
 @dataclass
@@ -157,11 +185,41 @@ def _screen_text(screen: ScreenSummary | None) -> str:
 
 def parse_action(content: str) -> Action:
     """Pull the action out of a model reply, even if it wrapped the JSON in prose or fences."""
+    return parse_actions(content)[0]
+
+
+_LAST = {Tool.DONE, Tool.ASK_USER}
+_DOMAIN = re.compile(r"^[\w\-]+(\.[\w\-]+)+(/\S*)?$")
+
+
+def _tidy(action: Action) -> Action:
+    """Models write "mail.google.com" for a link; the desktop only opens http(s) links."""
+    url = action.args.get("url")
+    if action.tool == Tool.OPEN_URL and isinstance(url, str) and _DOMAIN.match(url.strip()):
+        return action.model_copy(update={"args": {**action.args, "url": "https://" + url.strip()}})
+    return action
+
+
+def parse_actions(content: str) -> list[Action]:
+    """The steps of a model reply: {"steps": [...]}, or one bare action (older prompts, models
+    without structured output). Cut after done/ask_user and at MAX_STEPS. CAPTURE is the
+    server's own tool, never the planner's."""
     m = _JSON_OBJECT.search(content or "")
     if not m:
         raise ValueError("no JSON object in reply")
     data = json.loads(m.group(0))
-    return Action.model_validate(data)
+    raw = data["steps"] if isinstance(data, dict) and "steps" in data else [data]
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("no steps in reply")
+    steps: list[Action] = []
+    for item in raw[:MAX_STEPS]:
+        action = _tidy(Action.model_validate(item))
+        if action.tool == Tool.CAPTURE:
+            raise ValueError("capture is not a planner tool")
+        steps.append(action)
+        if action.tool in _LAST:
+            break
+    return steps
 
 
 class OpenAIPlanner:
@@ -173,8 +231,10 @@ class OpenAIPlanner:
     """
 
     def __init__(self, base_url: str, model: str, api_key: str = "EMPTY", timeout: float = 8.0,
-                 transport: httpx.AsyncBaseTransport | None = None, thinking: bool = False):
+                 transport: httpx.AsyncBaseTransport | None = None, thinking: bool = False,
+                 chain: ModelChain | None = None):
         self.model = model
+        self.chain = chain or ModelChain([model])  # the next model answers if this one fails
         # Param on Mancha is a reasoning model: with thinking on it spent 1500+ tokens
         # reasoning and never answered (measured 2026-12-10). Off, it answers in ~0.7 s.
         self.thinking = thinking
@@ -188,6 +248,7 @@ class OpenAIPlanner:
         history = "\n".join(
             f"{i + 1}. {s.action.tool.value} {json.dumps(s.action.args, ensure_ascii=False)}"
             f" -> {'ok' if s.ok else 'failed: ' + (s.error or '?')}"
+            + (f' (the user answered: "{s.reply}")' if s.reply is not None else "")
             for i, s in enumerate(ctx.history)
         ) or "(none yet)"
         # Fixed prefix first and identical in every call, so the server can cache it.
@@ -205,29 +266,32 @@ class OpenAIPlanner:
         return msgs
 
     async def _call(self, ctx: PlannerContext, extra: str | None = None) -> str:
-        body = {"model": self.model, "messages": self._messages(ctx, extra),
+        body = {"messages": self._messages(ctx, extra),
                 "temperature": 0, "max_tokens": 400,
                 "chat_template_kwargs": {"enable_thinking": self.thinking}}
         if self.structured:
             body["response_format"] = {"type": "json_schema",
-                                       "json_schema": {"name": "action", "schema": ACTION_SCHEMA}}
-        r = await self.client.post("/v1/chat/completions", json=body)
+                                       "json_schema": {"name": "plan", "schema": PLAN_SCHEMA}}
+        r = await post_chat(self.client, self.chain, body, try_timeout=4.0)
         if self.structured and r.status_code in (400, 422):
             self.structured = False  # server doesn't support it; don't ask again
             return await self._call(ctx, extra)
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"] or ""
 
-    async def next_action(self, ctx: PlannerContext) -> Action:
+    async def next_actions(self, ctx: PlannerContext) -> list[Action]:
         content = await self._call(ctx)
         try:
-            return parse_action(content)
+            return parse_actions(content)
         except (ValueError, ValidationError) as e:
-            retry = (f"Your last reply was not a valid action ({str(e)[:200]}). "
-                     "Reply again with ONLY one JSON action from the schema.")
+            retry = (f"Your last reply was not valid ({str(e)[:200]}). "
+                     'Reply again with ONLY {"steps": [...]} using actions from the schema.')
             try:
-                return parse_action(await self._call(ctx, retry))
+                return parse_actions(await self._call(ctx, retry))
             except (ValueError, ValidationError):
                 q = ("मैं समझ नहीं पाया, फिर से बताइए?" if ctx.reply_language == "hi"
                      else "I didn't understand. Could you say that again?")
-                return Action(tool=Tool.ASK_USER, args={"question": q, "kind": "free"}, say=q)
+                return [Action(tool=Tool.ASK_USER, args={"question": q, "kind": "free"}, say=q)]
+
+    async def next_action(self, ctx: PlannerContext) -> Action:
+        return (await self.next_actions(ctx))[0]

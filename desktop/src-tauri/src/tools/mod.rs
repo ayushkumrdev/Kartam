@@ -27,6 +27,18 @@ pub fn halted() -> bool {
     HALTED.load(SeqCst)
 }
 
+/// The user's vision switch. Off: no picture of the screen is ever taken, whatever the server
+/// asks for (the device's own lock, like the safety checks).
+static VISION: AtomicBool = AtomicBool::new(false);
+
+pub fn allow_vision(on: bool) {
+    VISION.store(on, SeqCst);
+}
+
+pub fn vision_allowed() -> bool {
+    VISION.load(SeqCst)
+}
+
 /// One thing on screen the user (or the planner) can click or type into.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Element {
@@ -67,6 +79,101 @@ pub fn describe(list: &[Element]) -> String {
     out
 }
 
+/// Text lines read by OCR, added to the list as `text` elements where nothing listed already
+/// covers them. A big control around a line (a document, a text area) doesn't count: only one
+/// about the line's own size, like a button with that label.
+pub fn merge_text_lines(list: &mut Vec<Element>, lines: Vec<(String, (i32, i32, i32, i32))>, max: usize) {
+    for (text, rect) in lines {
+        if list.len() >= max {
+            break;
+        }
+        let (cx, cy) = ((rect.0 + rect.2) / 2, (rect.1 + rect.3) / 2);
+        let line_h = (rect.3 - rect.1).max(1);
+        let covered = list.iter().any(|e| {
+            let (l, t, r, b) = e.rect;
+            l <= cx && cx <= r && t <= cy && cy <= b && b - t <= 3 * line_h
+        });
+        let name: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
+        if covered || name.is_empty() {
+            continue;
+        }
+        list.push(Element { name, role: "text".into(), rect });
+    }
+}
+
+/// The window and screen rectangle of the last picture sent to the vision model. A point the
+/// model gives is only good on that window, where it was then.
+static LAST_SHOT: std::sync::Mutex<Option<Shot>> = std::sync::Mutex::new(None);
+
+/// A window handle and where that window was: left, top, right, bottom.
+type Shot = (isize, (i32, i32, i32, i32));
+
+fn last_shot() -> Option<Shot> {
+    *LAST_SHOT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// "role name" of what is under a vision point, for the safety checks: a point that lands on
+/// "Send" needs a yes, whatever the description said.
+pub fn point_label(point: [i32; 2]) -> Option<String> {
+    let (_, rect) = last_shot()?;
+    #[cfg(windows)]
+    {
+        let (x, y) = image::to_screen(rect, point);
+        uia::label_at(x, y)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (rect, point);
+        None
+    }
+}
+
+/// Big enough for icons to be seen, small enough to send in a moment.
+#[cfg(windows)]
+const VISION_MAX_SIDE: u32 = 1600;
+
+/// Fewer clickable things than this and the tree is thin: read the window's text with OCR too.
+#[cfg(windows)]
+const THIN_LIST: usize = 8;
+
+/// A picture of the window in front for the vision model. Only called with the switch on.
+#[cfg(windows)]
+fn capture_for_vision() -> Outcome {
+    let Some(shot) = capture::foreground() else {
+        return Outcome::fail("couldn't see the window");
+    };
+    match image::encode_png(&shot, VISION_MAX_SIDE) {
+        Ok((png, w, h)) => {
+            *LAST_SHOT.lock().unwrap_or_else(|e| e.into_inner()) = Some((shot.window, shot.rect));
+            Outcome {
+                ok: true,
+                data: Some(serde_json::json!({"image": png, "width": w, "height": h})),
+                // The list stays as it was: nothing on screen changed.
+                screen: Some(win::screen_summary()),
+                ..Default::default()
+            }
+        }
+        Err(e) => Outcome::fail(format!("couldn't encode the picture: {e}")),
+    }
+}
+
+/// Click where the vision model pointed, if the window is still the one in the picture.
+#[cfg(windows)]
+fn click_point(point: [i32; 2]) -> Outcome {
+    let Some((window, rect)) = last_shot() else {
+        return Outcome::fail("look at the screen first");
+    };
+    if !capture::still_in_front(window) {
+        return Outcome::fail("the window changed; look again");
+    }
+    let (x, y) = image::to_screen(rect, point);
+    if win::click_at(x, y) {
+        Outcome::ok()
+    } else {
+        Outcome::fail("couldn't click there")
+    }
+}
+
 /// How long the UI usually needs to settle after an action before it is worth looking.
 fn settle_ms(tool: Tool) -> u64 {
     match tool {
@@ -78,7 +185,14 @@ fn settle_ms(tool: Tool) -> u64 {
 }
 
 #[cfg(windows)]
+mod capture;
+mod image;
+#[cfg(windows)]
 mod keys;
+#[cfg(windows)]
+mod ocr;
+#[cfg(windows)]
+mod sound;
 #[cfg(windows)]
 mod uia;
 #[cfg(windows)]
@@ -108,15 +222,25 @@ pub fn execute(action: &Action) -> Outcome {
                 action.int_arg("amount", 5),
             ),
             Tool::Click => match action.target_arg("target") {
-                Some(t) => uia::click(&t),
+                Some(t) => match t.point {
+                    Some(p) if vision_allowed() => click_point(p),
+                    Some(_) => Outcome::fail("vision is off"),
+                    None => uia::click(&t),
+                },
                 None => Outcome::fail("click needs a target"),
             },
             Tool::WaitFor => match action.target_arg("target") {
                 Some(t) => uia::wait_for(&t, action.int_arg("timeout_ms", 5000) as u64),
                 None => Outcome::fail("wait_for needs a target"),
             },
-            Tool::ReadScreen => uia::read_screen(),
+            Tool::ReadScreen => uia::read_screen(action.str_arg("scope").unwrap_or("window")),
             Tool::Look => Outcome::ok(),
+            Tool::SetVolume => match action.args.get("level").and_then(|v| v.as_i64()) {
+                Some(level) => sound::set_volume(level),
+                None => Outcome::fail("set_volume needs a level"),
+            },
+            Tool::Capture if !vision_allowed() => Outcome::fail("vision is off"),
+            Tool::Capture => capture_for_vision(),
             Tool::Drag => Outcome::fail("drag is not supported yet"),
             // Handled by the overlay / server, never executed here.
             Tool::AskUser | Tool::Done => Outcome::ok(),
@@ -126,7 +250,15 @@ pub fn execute(action: &Action) -> Outcome {
             // anything by number, the way a sighted person would point at it.
             std::thread::sleep(std::time::Duration::from_millis(settle_ms(action.tool)));
             let mut screen = win::screen_summary();
-            let list = uia::list_elements(MAX_ELEMENTS);
+            let mut list = uia::list_elements(MAX_ELEMENTS);
+            // Plain text and custom-drawn apps are invisible to UI Automation: read them with
+            // Windows' own OCR. On the device; only the text joins the list, no picture leaves.
+            if action.tool == Tool::Look || list.len() < THIN_LIST {
+                if let Some(shot) = capture::foreground() {
+                    let lines = ocr::lines(&shot).into_iter().map(|l| (l.text, l.rect)).collect();
+                    merge_text_lines(&mut list, lines, MAX_ELEMENTS);
+                }
+            }
             if !list.is_empty() {
                 screen.text = Some(describe(&list));
             }
@@ -147,6 +279,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ocr_lines_join_the_list_where_nothing_covers_them() {
+        let mut list = vec![
+            Element { name: "Save".into(), role: "button".into(), rect: (0, 0, 60, 24) },
+            Element { name: String::new(), role: "edit".into(), rect: (0, 40, 800, 600) },
+        ];
+        let lines = vec![
+            ("Save".to_string(), (5, 4, 40, 20)),             // the button's own label: skipped
+            ("Total  due: 450".to_string(), (10, 60, 200, 80)), // inside the big text area: kept
+            ("   ".to_string(), (300, 300, 310, 310)),         // nothing readable: skipped
+            ("Settings".to_string(), (700, 0, 780, 20)),
+        ];
+        merge_text_lines(&mut list, lines, 80);
+        let names: Vec<_> = list.iter().map(|e| (e.role.as_str(), e.name.as_str())).collect();
+        assert_eq!(names[2..], [("text", "Total due: 450"), ("text", "Settings")]);
+        let mut full = list.clone();
+        merge_text_lines(&mut full, vec![("More".into(), (0, 700, 50, 720))], 4);
+        assert_eq!(full.len(), 4, "never past the cap");
+    }
+
+    #[test]
     fn elements_are_numbered_from_one() {
         remember_elements(vec![
             Element { name: "Ayush".into(), role: "button".into(), rect: (0, 0, 10, 10) },
@@ -157,5 +309,36 @@ mod tests {
         assert_eq!(element_label(1).as_deref(), Some("button Ayush"));
         let text = describe(&[element(1).unwrap(), element(2).unwrap()]);
         assert!(text.contains("[1] button \"Ayush\"") && text.contains("[2] edit"));
+    }
+}
+
+/// On a real desktop: `cargo test -- --ignored --nocapture`. Prints sizes and timings only,
+/// never what is on screen.
+#[cfg(all(test, windows))]
+mod live {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn capture_and_ocr_the_window_in_front() {
+        let t = std::time::Instant::now();
+        let shot = capture::foreground().expect("a window in front");
+        let grab = t.elapsed();
+        let t = std::time::Instant::now();
+        let lines = ocr::lines(&shot);
+        let read = t.elapsed();
+        let t = std::time::Instant::now();
+        let (png, w, h) = image::encode_png(&shot, VISION_MAX_SIDE).unwrap();
+        let enc = t.elapsed();
+        println!(
+            "window {}x{}: capture {grab:?}, OCR {} lines in {read:?}, PNG {w}x{h} {} KB in {enc:?}",
+            shot.width,
+            shot.height,
+            lines.len(),
+            png.len() * 3 / 4 / 1024
+        );
+        assert!(!lines.is_empty(), "OCR read nothing");
+        let elements = uia::list_elements(MAX_ELEMENTS);
+        println!("UIA elements: {}", elements.len());
     }
 }

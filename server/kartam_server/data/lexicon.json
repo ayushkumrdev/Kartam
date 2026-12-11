@@ -144,6 +144,186 @@
         "स्पॉटिफाई"
       ],
       "launch": "spotify:"
+    },
+    {
+      "key": "powerpoint",
+      "display": "PowerPoint",
+      "aliases": [
+        "powerpoint",
+        "power point",
+        "ppt",
+        "microsoft powerpoint",
+        "पावरपॉइंट",
+        "पावर पॉइंट",
+        "पीपीटी"
+      ],
+      "launch": "powerpnt"
+    },
+    {
+      "key": "outlook",
+      "display": "Outlook",
+      "aliases": [
+        "outlook",
+        "microsoft outlook",
+        "आउटलुक"
+      ],
+      "launch": "outlook"
+    },
+    {
+      "key": "teams",
+      "display": "Teams",
+      "aliases": [
+        "teams",
+        "microsoft teams",
+        "टीम्स"
+      ],
+      "launch": "msteams:"
+    },
+    {
+      "key": "vscode",
+      "display": "VS Code",
+      "aliases": [
+        "vs code",
+        "vscode",
+        "visual studio code",
+        "वीएस कोड"
+      ],
+      "launch": "code"
+    },
+    {
+      "key": "paint",
+      "display": "Paint",
+      "aliases": [
+        "paint",
+        "ms paint",
+        "पेंट"
+      ],
+      "launch": "mspaint"
+    },
+    {
+      "key": "camera",
+      "display": "Camera",
+      "aliases": [
+        "camera",
+        "कैमरा"
+      ],
+      "launch": "microsoft.windows.camera:"
+    },
+    {
+      "key": "photos",
+      "display": "Photos",
+      "aliases": [
+        "photos",
+        "pictures",
+        "फोटो",
+        "फ़ोटो",
+        "फोटोज़"
+      ],
+      "launch": "ms-photos:"
+    },
+    {
+      "key": "store",
+      "display": "Microsoft Store",
+      "aliases": [
+        "microsoft store",
+        "store",
+        "app store",
+        "स्टोर"
+      ],
+      "launch": "ms-windows-store:"
+    },
+    {
+      "key": "clock",
+      "display": "Clock",
+      "aliases": [
+        "clock",
+        "alarm",
+        "alarms",
+        "timer",
+        "घड़ी",
+        "अलार्म"
+      ],
+      "launch": "ms-clock:"
+    },
+    {
+      "key": "snipping",
+      "display": "Snipping Tool",
+      "aliases": [
+        "snipping tool",
+        "screenshot tool",
+        "स्निपिंग टूल"
+      ],
+      "launch": "ms-screenclip:"
+    },
+    {
+      "key": "maps",
+      "display": "Google Maps",
+      "aliases": [
+        "maps",
+        "google maps",
+        "map",
+        "मैप्स",
+        "मैप"
+      ],
+      "url": "https://maps.google.com"
+    },
+    {
+      "key": "drive",
+      "display": "Google Drive",
+      "aliases": [
+        "google drive",
+        "drive",
+        "ड्राइव"
+      ],
+      "url": "https://drive.google.com"
+    },
+    {
+      "key": "docs",
+      "display": "Google Docs",
+      "aliases": [
+        "google docs",
+        "docs",
+        "गूगल डॉक्स"
+      ],
+      "url": "https://docs.google.com"
+    },
+    {
+      "key": "calendar",
+      "display": "Google Calendar",
+      "aliases": [
+        "calendar",
+        "google calendar",
+        "कैलेंडर"
+      ],
+      "url": "https://calendar.google.com"
+    },
+    {
+      "key": "meet",
+      "display": "Google Meet",
+      "aliases": [
+        "google meet",
+        "meet",
+        "गूगल मीट"
+      ],
+      "url": "https://meet.google.com"
+    },
+    {
+      "key": "whatsapp_web",
+      "display": "WhatsApp Web",
+      "aliases": [
+        "whatsapp web",
+        "व्हाट्सएप वेब"
+      ],
+      "url": "https://web.whatsapp.com"
+    },
+    {
+      "key": "irctc",
+      "display": "IRCTC",
+      "aliases": [
+        "irctc",
+        "आईआरसीटीसी"
+      ],
+      "url": "https://www.irctc.co.in"
     }
   ],
   "fillers": [
@@ -229,7 +409,72 @@
     "थोड़ी": 5,
     "बहुत": 30,
     "ज़्यादा": 30,
-    "ज्यादा": 30
+    "ज्यादा": 30,
+    "zero": 0,
+    "sixty": 60,
+    "seventy": 70,
+    "seventy five": 75,
+    "eighty": 80,
+    "ninety": 90,
+    "hundred": 100,
+    "a hundred": 100,
+    "one hundred": 100,
+    "half": 50,
+    "full": 100,
+    "max": 100,
+    "maximum": 100,
+    "saath": 60,
+    "sattar": 70,
+    "pachattar": 75,
+    "assi": 80,
+    "nabbe": 90,
+    "sau": 100,
+    "aadha": 50,
+    "poora": 100,
+    "pura": 100,
+    "शून्य": 0,
+    "साठ": 60,
+    "सत्तर": 70,
+    "पचहत्तर": 75,
+    "अस्सी": 80,
+    "नब्बे": 90,
+    "सौ": 100,
+    "आधा": 50,
+    "पूरा": 100,
+    "पूरी": 100
+  },
+  "languages": {
+    "hindi": "hi",
+    "हिंदी": "hi",
+    "हिन्दी": "hi",
+    "english": "en",
+    "angrezi": "en",
+    "अंग्रेज़ी": "en",
+    "अंग्रेजी": "en",
+    "इंग्लिश": "en",
+    "tamil": "ta",
+    "तमिल": "ta",
+    "telugu": "te",
+    "तेलुगु": "te",
+    "bengali": "bn",
+    "bangla": "bn",
+    "बंगाली": "bn",
+    "बांग्ला": "bn",
+    "marathi": "mr",
+    "मराठी": "mr",
+    "gujarati": "gu",
+    "गुजराती": "gu",
+    "kannada": "kn",
+    "कन्नड़": "kn",
+    "malayalam": "ml",
+    "मलयालम": "ml",
+    "punjabi": "pa",
+    "पंजाबी": "pa",
+    "odia": "or",
+    "oriya": "or",
+    "ओड़िया": "or",
+    "urdu": "ur",
+    "उर्दू": "ur"
   },
   "phrases": {
     "live": {
@@ -283,6 +528,14 @@
     "offline": {
       "hi": "सर्वर से नहीं जुड़ पाया, यह अभी नहीं हो सकता",
       "en": "I can't reach the server for that right now"
+    },
+    "no_selection": {
+      "en": "Select the text first, then ask again.",
+      "hi": "पहले टेक्स्ट चुनिए, फिर से कहिए।"
+    },
+    "no_translation": {
+      "en": "I couldn't translate that just now.",
+      "hi": "अभी अनुवाद नहीं हो पाया।"
     }
   }
 }

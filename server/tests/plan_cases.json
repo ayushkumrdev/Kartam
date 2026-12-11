@@ -569,7 +569,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -585,7 +586,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "kesariya चला रहा हूँ",
@@ -619,7 +621,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -635,7 +638,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "Playing kesariya",
@@ -669,7 +673,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -685,7 +690,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "kesariya चला रहा हूँ",
@@ -719,7 +725,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -735,7 +742,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "Playing kesariya",
@@ -1253,7 +1261,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -1269,7 +1278,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "kesariya चला रहा हूँ",
@@ -1303,7 +1313,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -1319,7 +1330,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "Playing kesariya",
@@ -1353,7 +1365,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -1369,7 +1382,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "kesariya चला रहा हूँ",
@@ -1403,7 +1417,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -1419,7 +1434,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "Playing kesariya",
@@ -1783,7 +1799,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -1799,7 +1816,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "केसरिया चला रहा हूँ",
@@ -1833,7 +1851,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -1849,7 +1868,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "Playing केसरिया",
@@ -2000,6 +2020,1474 @@
        "left"
       ],
       "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "set volume to 30",
+   "lang": "hi",
+   "intent": "set_volume",
+   "slots": {
+    "n": "30"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 30
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "set volume to 30",
+   "lang": "en",
+   "intent": "set_volume",
+   "slots": {
+    "n": "30"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 30
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "set the volume to thirty percent",
+   "lang": "hi",
+   "intent": "set_volume",
+   "slots": {
+    "n": "thirty"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 30
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "set the volume to thirty percent",
+   "lang": "en",
+   "intent": "set_volume",
+   "slots": {
+    "n": "thirty"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 30
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "volume tees kar do",
+   "lang": "hi",
+   "intent": "set_volume",
+   "slots": {
+    "n": "tees"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 30
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "volume tees kar do",
+   "lang": "en",
+   "intent": "set_volume",
+   "slots": {
+    "n": "tees"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 30
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "वॉल्यूम तीस कर दो",
+   "lang": "hi",
+   "intent": "set_volume",
+   "slots": {
+    "n": "तीस"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 30
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "वॉल्यूम तीस कर दो",
+   "lang": "en",
+   "intent": "set_volume",
+   "slots": {
+    "n": "तीस"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 30
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "awaaz pachas pe karo",
+   "lang": "hi",
+   "intent": "set_volume",
+   "slots": {
+    "n": "pachas"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 50
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "awaaz pachas pe karo",
+   "lang": "en",
+   "intent": "set_volume",
+   "slots": {
+    "n": "pachas"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 50
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "turn the volume up",
+   "lang": "hi",
+   "intent": "volume_up",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "volume_up"
+      ],
+      "repeat": 5
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "turn the volume up",
+   "lang": "en",
+   "intent": "volume_up",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "volume_up"
+      ],
+      "repeat": 5
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "awaaz zyada karo",
+   "lang": "hi",
+   "intent": "volume_up",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "volume_up"
+      ],
+      "repeat": 5
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "awaaz zyada karo",
+   "lang": "en",
+   "intent": "volume_up",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "volume_up"
+      ],
+      "repeat": 5
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "turn the volume down",
+   "lang": "hi",
+   "intent": "volume_down",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "volume_down"
+      ],
+      "repeat": 5
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "turn the volume down",
+   "lang": "en",
+   "intent": "volume_down",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "volume_down"
+      ],
+      "repeat": 5
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "वॉल्यूम कम कर दो",
+   "lang": "hi",
+   "intent": "volume_down",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "volume_down"
+      ],
+      "repeat": 5
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "वॉल्यूम कम कर दो",
+   "lang": "en",
+   "intent": "volume_down",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "volume_down"
+      ],
+      "repeat": 5
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "mute the volume",
+   "lang": "hi",
+   "intent": "mute",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "volume_mute"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "mute the volume",
+   "lang": "en",
+   "intent": "mute",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "volume_mute"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "gaana band karo",
+   "lang": "hi",
+   "intent": "media_play_pause",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_play_pause"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "gaana band karo",
+   "lang": "en",
+   "intent": "media_play_pause",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_play_pause"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "गाना बंद करो",
+   "lang": "hi",
+   "intent": "media_play_pause",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_play_pause"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "गाना बंद करो",
+   "lang": "en",
+   "intent": "media_play_pause",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_play_pause"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "stop the music",
+   "lang": "hi",
+   "intent": "media_play_pause",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_play_pause"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "stop the music",
+   "lang": "en",
+   "intent": "media_play_pause",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_play_pause"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "pose the music",
+   "lang": "hi",
+   "intent": "media_play_pause",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_play_pause"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "pose the music",
+   "lang": "en",
+   "intent": "media_play_pause",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_play_pause"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "play the next song on spotify",
+   "lang": "hi",
+   "intent": "media_next",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_next_track"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "play the next song on spotify",
+   "lang": "en",
+   "intent": "media_next",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_next_track"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "spotify pe agla gaana chalao",
+   "lang": "hi",
+   "intent": "media_next",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_next_track"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "spotify pe agla gaana chalao",
+   "lang": "en",
+   "intent": "media_next",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_next_track"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "स्पॉटिफाई पर अगला गाना चलाओ",
+   "lang": "hi",
+   "intent": "media_next",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_next_track"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "स्पॉटिफाई पर अगला गाना चलाओ",
+   "lang": "en",
+   "intent": "media_next",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_next_track"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "go back to the previous song",
+   "lang": "hi",
+   "intent": "media_prev",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_prev_track"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "go back to the previous song",
+   "lang": "en",
+   "intent": "media_prev",
+   "slots": {},
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "press_keys",
+     "args": {
+      "keys": [
+       "media_prev_track"
+      ],
+      "repeat": 1
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "google pe weather dekho",
+   "lang": "hi",
+   "intent": "search",
+   "slots": {
+    "q": "weather"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://www.google.com/search?q=weather"
+     },
+     "say": "weather खोज रहा हूँ",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "google pe weather dekho",
+   "lang": "en",
+   "intent": "search",
+   "slots": {
+    "q": "weather"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://www.google.com/search?q=weather"
+     },
+     "say": "Searching weather",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "गूगल पर मौसम देखो",
+   "lang": "hi",
+   "intent": "search",
+   "slots": {
+    "q": "मौसम"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://www.google.com/search?q=%E0%A4%AE%E0%A5%8C%E0%A4%B8%E0%A4%AE"
+     },
+     "say": "मौसम खोज रहा हूँ",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "गूगल पर मौसम देखो",
+   "lang": "en",
+   "intent": "search",
+   "slots": {
+    "q": "मौसम"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://www.google.com/search?q=%E0%A4%AE%E0%A5%8C%E0%A4%B8%E0%A4%AE"
+     },
+     "say": "Searching मौसम",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "settings kollo",
+   "lang": "hi",
+   "intent": "open_app",
+   "slots": {
+    "app": "settings"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_app",
+     "args": {
+      "name": "ms-settings:"
+     },
+     "say": "Settings खोल रहा हूँ",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "settings kollo",
+   "lang": "en",
+   "intent": "open_app",
+   "slots": {
+    "app": "settings"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_app",
+     "args": {
+      "name": "ms-settings:"
+     },
+     "say": "Opening Settings",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "gmail kolo",
+   "lang": "hi",
+   "intent": "open_app",
+   "slots": {
+    "app": "gmail"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://mail.google.com"
+     },
+     "say": "Gmail खोल रहा हूँ",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "gmail kolo",
+   "lang": "en",
+   "intent": "open_app",
+   "slots": {
+    "app": "gmail"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://mail.google.com"
+     },
+     "say": "Opening Gmail",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "जीमेल कोलो",
+   "lang": "hi",
+   "intent": "open_app",
+   "slots": {
+    "app": "जीमेल"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://mail.google.com"
+     },
+     "say": "Gmail खोल रहा हूँ",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "जीमेल कोलो",
+   "lang": "en",
+   "intent": "open_app",
+   "slots": {
+    "app": "जीमेल"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://mail.google.com"
+     },
+     "say": "Opening Gmail",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "ppt kholo",
+   "lang": "hi",
+   "intent": "open_app",
+   "slots": {
+    "app": "ppt"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_app",
+     "args": {
+      "name": "powerpnt"
+     },
+     "say": "PowerPoint खोल रहा हूँ",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "ppt kholo",
+   "lang": "en",
+   "intent": "open_app",
+   "slots": {
+    "app": "ppt"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_app",
+     "args": {
+      "name": "powerpnt"
+     },
+     "say": "Opening PowerPoint",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "open powerpoint",
+   "lang": "hi",
+   "intent": "open_app",
+   "slots": {
+    "app": "powerpoint"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_app",
+     "args": {
+      "name": "powerpnt"
+     },
+     "say": "PowerPoint खोल रहा हूँ",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "open powerpoint",
+   "lang": "en",
+   "intent": "open_app",
+   "slots": {
+    "app": "powerpoint"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_app",
+     "args": {
+      "name": "powerpnt"
+     },
+     "say": "Opening PowerPoint",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "play rock and roll",
+   "lang": "hi",
+   "intent": "play_youtube",
+   "slots": {
+    "q": "rock and roll"
+   },
+   "route": "saved_plan",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://www.youtube.com/results?search_query=rock+and+roll"
+     },
+     "needs_confirmation": false
+    },
+    {
+     "tool": "wait_for",
+     "args": {
+      "target": {
+       "name": null,
+       "name_contains": null,
+       "role": "hyperlink",
+       "automation_id": "video-title",
+       "index": 0,
+       "description": "first video in the search results",
+       "element": null,
+       "point": null
+      },
+      "timeout_ms": 6000
+     },
+     "needs_confirmation": false
+    },
+    {
+     "tool": "click",
+     "args": {
+      "target": {
+       "name": null,
+       "name_contains": null,
+       "role": "hyperlink",
+       "automation_id": "video-title",
+       "index": 0,
+       "description": "first video in the search results",
+       "element": null,
+       "point": null
+      }
+     },
+     "say": "rock and roll चला रहा हूँ",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "play rock and roll",
+   "lang": "en",
+   "intent": "play_youtube",
+   "slots": {
+    "q": "rock and roll"
+   },
+   "route": "saved_plan",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://www.youtube.com/results?search_query=rock+and+roll"
+     },
+     "needs_confirmation": false
+    },
+    {
+     "tool": "wait_for",
+     "args": {
+      "target": {
+       "name": null,
+       "name_contains": null,
+       "role": "hyperlink",
+       "automation_id": "video-title",
+       "index": 0,
+       "description": "first video in the search results",
+       "element": null,
+       "point": null
+      },
+      "timeout_ms": 6000
+     },
+     "needs_confirmation": false
+    },
+    {
+     "tool": "click",
+     "args": {
+      "target": {
+       "name": null,
+       "name_contains": null,
+       "role": "hyperlink",
+       "automation_id": "video-title",
+       "index": 0,
+       "description": "first video in the search results",
+       "element": null,
+       "point": null
+      }
+     },
+     "say": "Playing rock and roll",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "search for salt and pepper",
+   "lang": "hi",
+   "intent": "search",
+   "slots": {
+    "q": "salt and pepper"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://www.google.com/search?q=salt+and+pepper"
+     },
+     "say": "salt and pepper खोज रहा हूँ",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "search for salt and pepper",
+   "lang": "en",
+   "intent": "search",
+   "slots": {
+    "q": "salt and pepper"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "open_url",
+     "args": {
+      "url": "https://www.google.com/search?q=salt+and+pepper"
+     },
+     "say": "Searching salt and pepper",
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "translate this to Hindi",
+   "lang": "hi",
+   "intent": "translate",
+   "slots": {
+    "what": "this",
+    "lang": "hindi"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "hi"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "translate this to Hindi",
+   "lang": "en",
+   "intent": "translate",
+   "slots": {
+    "what": "this",
+    "lang": "hindi"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "hi"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "Translate this page into Tamil",
+   "lang": "hi",
+   "intent": "translate",
+   "slots": {
+    "what": "this page",
+    "lang": "tamil"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "window",
+      "translate_to": "ta"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "Translate this page into Tamil",
+   "lang": "en",
+   "intent": "translate",
+   "slots": {
+    "what": "this page",
+    "lang": "tamil"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "window",
+      "translate_to": "ta"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "translate to english",
+   "lang": "hi",
+   "intent": "translate",
+   "slots": {
+    "lang": "english"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "en"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "translate to english",
+   "lang": "en",
+   "intent": "translate",
+   "slots": {
+    "lang": "english"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "en"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "ise hindi mein translate karo",
+   "lang": "hi",
+   "intent": "translate",
+   "slots": {
+    "lang": "hindi"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "hi"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "ise hindi mein translate karo",
+   "lang": "en",
+   "intent": "translate",
+   "slots": {
+    "lang": "hindi"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "hi"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "iska hindi mein anuvad karo",
+   "lang": "hi",
+   "intent": "translate",
+   "slots": {
+    "lang": "hindi"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "hi"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "iska hindi mein anuvad karo",
+   "lang": "en",
+   "intent": "translate",
+   "slots": {
+    "lang": "hindi"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "hi"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "इसका हिंदी में अनुवाद करो",
+   "lang": "hi",
+   "intent": "translate",
+   "slots": {
+    "lang": "हिंदी"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "hi"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "इसका हिंदी में अनुवाद करो",
+   "lang": "en",
+   "intent": "translate",
+   "slots": {
+    "lang": "हिंदी"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "hi"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "इसे अंग्रेज़ी में ट्रांसलेट करो",
+   "lang": "hi",
+   "intent": "translate",
+   "slots": {
+    "lang": "अंग्रेज़ी"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "en"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "इसे अंग्रेज़ी में ट्रांसलेट करो",
+   "lang": "en",
+   "intent": "translate",
+   "slots": {
+    "lang": "अंग्रेज़ी"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "en"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "translate this",
+   "lang": "hi",
+   "intent": "translate",
+   "slots": {
+    "what": "this"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "hi"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "translate this",
+   "lang": "en",
+   "intent": "translate",
+   "slots": {
+    "what": "this"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "hi"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "translate the page to marathi",
+   "lang": "hi",
+   "intent": "translate",
+   "slots": {
+    "what": "the page",
+    "lang": "marathi"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "window",
+      "translate_to": "mr"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "translate the page to marathi",
+   "lang": "en",
+   "intent": "translate",
+   "slots": {
+    "what": "the page",
+    "lang": "marathi"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "window",
+      "translate_to": "mr"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "english mein translate kar do",
+   "lang": "hi",
+   "intent": "translate",
+   "slots": {
+    "lang": "english"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "en"
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "english mein translate kar do",
+   "lang": "en",
+   "intent": "translate",
+   "slots": {
+    "lang": "english"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "read_screen",
+     "args": {
+      "scope": "selection",
+      "translate_to": "en"
      },
      "needs_confirmation": false
     }
@@ -2507,7 +3995,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -2523,7 +4012,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "arijit singh songs चला रहा हूँ",
@@ -2557,7 +4047,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       },
       "timeout_ms": 6000
      },
@@ -2573,7 +4064,8 @@
        "automation_id": "video-title",
        "index": 0,
        "description": "first video in the search results",
-       "element": null
+       "element": null,
+       "point": null
       }
      },
      "say": "Playing arijit singh songs",
@@ -2754,6 +4246,178 @@
      "needs_confirmation": false
     }
    ]
+  },
+  {
+   "text": "set volume to 75",
+   "lang": "hi",
+   "intent": "set_volume",
+   "slots": {
+    "n": "75"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 75
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "set volume to 75",
+   "lang": "en",
+   "intent": "set_volume",
+   "slots": {
+    "n": "75"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 75
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "volume sau kar do",
+   "lang": "hi",
+   "intent": "set_volume",
+   "slots": {
+    "n": "sau"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 100
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "volume sau kar do",
+   "lang": "en",
+   "intent": "set_volume",
+   "slots": {
+    "n": "sau"
+   },
+   "route": "matcher",
+   "actions": [
+    {
+     "tool": "set_volume",
+     "args": {
+      "level": 100
+     },
+     "needs_confirmation": false
+    }
+   ]
+  },
+  {
+   "text": "volume 150",
+   "lang": "hi",
+   "intent": "set_volume",
+   "slots": {
+    "n": "150"
+   },
+   "route": null,
+   "actions": null
+  },
+  {
+   "text": "volume 150",
+   "lang": "en",
+   "intent": "set_volume",
+   "slots": {
+    "n": "150"
+   },
+   "route": null,
+   "actions": null
+  },
+  {
+   "text": "YouTube kholo aur Arijit Singh search karo",
+   "lang": "hi",
+   "intent": null,
+   "slots": {},
+   "route": null,
+   "actions": null
+  },
+  {
+   "text": "YouTube kholo aur Arijit Singh search karo",
+   "lang": "en",
+   "intent": null,
+   "slots": {},
+   "route": null,
+   "actions": null
+  },
+  {
+   "text": "open notepad and type hello",
+   "lang": "hi",
+   "intent": null,
+   "slots": {},
+   "route": null,
+   "actions": null
+  },
+  {
+   "text": "open notepad and type hello",
+   "lang": "en",
+   "intent": null,
+   "slots": {},
+   "route": null,
+   "actions": null
+  },
+  {
+   "text": "open this new CLAUDE.md file",
+   "lang": "hi",
+   "intent": null,
+   "slots": {},
+   "route": null,
+   "actions": null
+  },
+  {
+   "text": "open this new CLAUDE.md file",
+   "lang": "en",
+   "intent": null,
+   "slots": {},
+   "route": null,
+   "actions": null
+  },
+  {
+   "text": "wo wala video chalao",
+   "lang": "hi",
+   "intent": null,
+   "slots": {},
+   "route": null,
+   "actions": null
+  },
+  {
+   "text": "wo wala video chalao",
+   "lang": "en",
+   "intent": null,
+   "slots": {},
+   "route": null,
+   "actions": null
+  },
+  {
+   "text": "click that button",
+   "lang": "hi",
+   "intent": null,
+   "slots": {},
+   "route": null,
+   "actions": null
+  },
+  {
+   "text": "click that button",
+   "lang": "en",
+   "intent": null,
+   "slots": {},
+   "route": null,
+   "actions": null
   }
  ]
 }

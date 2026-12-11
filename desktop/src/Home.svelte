@@ -10,7 +10,7 @@
   import { cubicOut } from "svelte/easing";
   import { invoke, listen, inTauri } from "./lib/bridge";
   import type { AskEvent, HeardEvent, SayEvent, State, StatusEvent } from "./lib/types";
-  import { prefs, setPref, type Prefs } from "./lib/prefs.svelte";
+  import { prefs, setPref, SPEECH_LANGUAGES, type BoolPref } from "./lib/prefs.svelte";
   import Mark, { type MarkMode } from "./lib/Mark.svelte";
 
   type Outcome = "working" | "done" | "answered" | "asked" | "failed" | "stopped";
@@ -193,7 +193,7 @@
   }
 </script>
 
-{#snippet toggle(key: keyof Prefs, title: string, detail: string)}
+{#snippet toggle(key: BoolPref, title: string, detail: string)}
   <label class="toggle">
     <span class="toggle-text">
       <span class="toggle-title">{title}</span>
@@ -316,6 +316,34 @@
 
     <section class="panel prefs" aria-label="Preferences">
       <h2>Preferences</h2>
+      <label class="toggle choice">
+        <span class="toggle-text">
+          <span class="toggle-title">I speak</span>
+          <span class="toggle-detail">English is always understood too, and mixed speech.</span>
+        </span>
+        <select
+          value={prefs.speechLanguage}
+          onchange={(e) => setPref("speechLanguage", e.currentTarget.value)}
+        >
+          {#each SPEECH_LANGUAGES as lang (lang.code)}
+            <option value={lang.code}>{lang.name}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="toggle choice">
+        <span class="toggle-text">
+          <span class="toggle-title">Kartam answers in</span>
+          <span class="toggle-detail">Spoken answers, questions and the pill's text.</span>
+        </span>
+        <select
+          value={prefs.replyLanguage}
+          onchange={(e) => setPref("replyLanguage", e.currentTarget.value as "en" | "hi")}
+        >
+          <option value="en">English</option>
+          <option value="hi">हिन्दी · Hindi</option>
+        </select>
+      </label>
+      {@render toggle("vision", "Look at the screen when needed", "When nothing on screen matches by name, a picture of the window in front goes to BharatGen's vision model to find it. Never stored.")}
       {@render toggle("speakAnswers", "Speak answers aloud", "Off: answers and questions appear on screen only.")}
       {@render toggle("sounds", "Sound cues", "A short tone when Kartam listens, finishes or fails.")}
       {@render toggle("reduceMotion", "Reduce motion", "Keep the logo still. Windows' own setting always applies.")}
@@ -866,6 +894,28 @@
   }
   .prefs .toggle:last-of-type {
     margin-bottom: 16px;
+  }
+  .choice {
+    cursor: default;
+  }
+  .choice select {
+    flex: none;
+    max-width: 170px;
+    padding: 6px 28px 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23888' fill='none' stroke-width='1.5'/%3E%3C/svg%3E")
+      no-repeat right 10px center;
+    appearance: none;
+    font: inherit;
+    font-size: 13px;
+    color: inherit;
+    cursor: pointer;
+  }
+  .choice select:focus-visible {
+    outline: 2px solid var(--violet);
+    outline-offset: 2px;
   }
   .keys div {
     display: flex;

@@ -29,6 +29,27 @@ def test_unknown_goes_to_planner():
             "media_play_pause", "volume_up"}
 
 
+@pytest.mark.parametrize("text", [
+    "YouTube kholo aur Arijit Singh search karo",
+    "open notepad and type hello",
+    "chrome kholo phir gmail kholo",
+    "notepad खोलो और हैलो लिखो",
+    "open this new CLAUDE.md file",
+    "click that button",
+    "wo wala video chalao",
+    "is file ko kholo",
+    "open the one on the screen",
+])
+def test_two_commands_or_pointing_at_the_screen_go_to_the_planner(text):
+    assert match(text) is None
+
+
+def test_exact_volume_needs_a_real_level():
+    assert build(match("set volume to 30"), "en").actions[0].args == {"level": 30}
+    assert build(match("वॉल्यूम तीस कर दो"), "hi").actions[0].tool == Tool.SET_VOLUME
+    assert build(match("volume 150"), "en") is None  # no such level: the planner asks
+
+
 def test_normalize_strips_fillers_and_punctuation():
     assert normalize("  Hey Kartam, PLEASE open Chrome!! ") == "open chrome"
 

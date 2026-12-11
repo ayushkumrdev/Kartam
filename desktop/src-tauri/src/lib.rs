@@ -138,6 +138,17 @@ fn stop_listening(core: State<'_, Core>) {
     core.end_listening(audio::Endpoint::NoSpeech);
 }
 
+/// Languages and the vision switch from the main window (also sent once at every start).
+#[tauri::command]
+fn set_prefs(
+    reply_language: Option<String>,
+    speech_languages: Option<Vec<String>>,
+    vision: Option<bool>,
+    core: State<'_, Core>,
+) {
+    core.rt.set_prefs(reply_language, speech_languages, vision);
+}
+
 #[tauri::command]
 fn current_status(core: State<'_, Core>) -> serde_json::Value {
     core.rt.current_status()
@@ -206,8 +217,8 @@ pub fn run() {
             // Compile the matcher's rules now, so the first command is instant.
             std::thread::spawn(local::matcher::warm_up);
             let (tx, rx) = client::channel();
-            let rt = Runtime::new(app.handle().clone(), tx.clone(), lang.clone());
-            client::spawn(app.handle().clone(), url, lang, Arc::clone(&rt), rx);
+            let rt = Runtime::new(app.handle().clone(), tx.clone(), lang);
+            client::spawn(app.handle().clone(), url, Arc::clone(&rt), rx);
             app.manage(Core { tx, rt, recording: Mutex::new(None) });
 
             let win = app.get_webview_window("overlay").expect("overlay window");
@@ -232,6 +243,7 @@ pub fn run() {
             cancel,
             end_typing,
             current_status,
+            set_prefs,
             set_hit_rect,
             listen_again,
             toggle_listen,

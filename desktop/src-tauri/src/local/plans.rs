@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
-use super::lexicon::{find_app, parse_number, phrase};
+use super::lexicon::{find_app, lexicon, parse_number, phrase};
 use super::matcher::Match;
 use crate::protocol::{Action, Tool};
 
@@ -70,6 +70,13 @@ pub fn build(m: &Match, lang: &str) -> Option<Plan> {
             let presses = ((pct / VOLUME_STEP).round_ties_even() as i64).clamp(1, 50);
             one(keys(&[m.intent.as_str()], presses))
         }
+        "set_volume" => {
+            let level = parse_number(slot("n"), -1);
+            if !(0..=100).contains(&level) {
+                return None; // not a level the speaker has: let the planner ask
+            }
+            one(action(Tool::SetVolume, json!({ "level": level }), None))
+        }
         "mute" => one(keys(&["volume_mute"], 1)),
         "undo" => one(keys(&["ctrl", "z"], 1)),
         "new_tab" => one(keys(&["ctrl", "t"], 1)),
@@ -92,6 +99,11 @@ pub fn build(m: &Match, lang: &str) -> Option<Plan> {
             one(action(Tool::Scroll, json!({ "direction": dir, "amount": amount }), None))
         }
         "read_screen" => one(action(Tool::ReadScreen, json!({ "scope": "window" }), None)),
+        "translate" => {
+            let to = slot("lang").and_then(|l| lexicon().languages.get(l)).map_or("hi", String::as_str);
+            let scope = if matches!(slot("what"), Some("this page" | "the page")) { "window" } else { "selection" };
+            one(action(Tool::ReadScreen, json!({ "scope": scope, "translate_to": to }), None))
+        }
         "open_app" => Some(open(slot("app")?, lang)),
         "focus_app" => {
             let spoken = slot("app")?;
@@ -105,6 +117,7 @@ pub fn build(m: &Match, lang: &str) -> Option<Plan> {
                 "name": null, "name_contains": null, "role": "hyperlink",
                 "automation_id": "video-title", "index": 0,
                 "description": "first video in the search results", "element": null,
+                "point": null,
             });
             Some(Plan {
                 actions: vec![

@@ -15,11 +15,13 @@ from typing import Protocol
 import httpx
 import structlog
 
+from .models import ModelChain, failed_reply
+
 log = structlog.get_logger()
 
 _PROMPT = """You are Kartam, a warm, friendly personal voice assistant made by BharatGen. \
-You live on the user's Windows computer. Everything you say is spoken aloud, and the user \
-may be blind or low-vision.
+You live on the user's Windows computer. Everything you say is spoken aloud, so keep it \
+easy to follow by ear.
 
 Answer the user like a caring, clever friend:
 - 1 to 3 short spoken sentences. Actually answer; never repeat the question back.
@@ -89,8 +91,10 @@ class NoTalker:
 
 class ParamTalker:
     def __init__(self, base_url: str, model: str, api_key: str, timeout: float = 8.0,
-                 transport: httpx.AsyncBaseTransport | None = None, hedge_after: float = 2.5):
+                 transport: httpx.AsyncBaseTransport | None = None, hedge_after: float = 2.5,
+                 chain: ModelChain | None = None):
         self.model = model
+        self.chain = chain or ModelChain([model])
         self.hedge_after = hedge_after
         self.client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout,
                                         headers={"Authorization": f"Bearer {api_key}"},
@@ -103,7 +107,7 @@ class ParamTalker:
         for user, kartam in conversation[-6:]:
             msgs += [{"role": "user", "content": user}, {"role": "assistant", "content": kartam}]
         msgs.append({"role": "user", "content": text})
-        body = {"model": self.model, "messages": msgs, "temperature": 0.5, "max_tokens": 220,
+        body = {"messages": msgs, "temperature": 0.5, "max_tokens": 220,
                 "chat_template_kwargs": {"enable_thinking": False}}
         try:
             r = await self._hedged(body)
@@ -115,24 +119,37 @@ class ParamTalker:
         return fill_calculations(out) or None
 
     async def _hedged(self, body: dict) -> httpx.Response:
-        """Mancha sometimes takes 4-5 s for a reply that usually takes 0.4 s (2026-12-10).
-        If the first request is slow, send a second and use whichever answers first."""
-        def post() -> asyncio.Task:
-            return asyncio.create_task(self.client.post("/v1/chat/completions", json=body))
+        """Mancha sometimes takes 4-5 s for a reply that usually takes 0.4 s (2026-12-10), and a
+        model can stop answering altogether (Param, 2026-12-11). If the first request is slow or
+        fails, ask the next model in line too and use whichever answers first."""
+        order = self.chain.order()
+        backup = order[1] if len(order) > 1 else order[0]
+        tasks: dict[asyncio.Task, str] = {}
 
-        tasks = [post()]
+        def post(model: str) -> None:
+            req = self.client.post("/v1/chat/completions", json={**body, "model": model})
+            tasks[asyncio.create_task(req)] = model
+
+        post(order[0])
         try:
-            done, _ = await asyncio.wait(tasks, timeout=self.hedge_after)
-            if done:
-                return tasks[0].result()
-            tasks.append(post())
-            pending = set(tasks)
-            while pending:
-                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait(set(tasks), timeout=self.hedge_after)
+            hedged = False
+            while True:
                 for t in done:
-                    if not t.exception():
+                    if t.exception() is None and not failed_reply(t.result()):
+                        self.chain.ok(tasks[t])
                         return t.result()
-            return tasks[0].result()  # both failed: raise the first error
+                    err = t.exception()
+                    why = str(err) if err else f"HTTP {t.result().status_code}"
+                    self.chain.failed(tasks[t], why)
+                if not hedged:
+                    post(backup)
+                    hedged = True
+                pending = {t for t in tasks if not t.done()}
+                if not pending:
+                    break
+                done, _ = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            return next(iter(tasks)).result()  # all failed: the first one's error or 5xx reply
         finally:
             # Also when we are cancelled (the kill switch): stop the requests still in flight
             # and read their outcome, so no error is left unretrieved.

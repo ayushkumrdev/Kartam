@@ -12,19 +12,23 @@ from pathlib import Path
 
 import orjson
 import structlog
-from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect, status
+from fastapi import FastAPI, Header, HTTPException, Response, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel, ValidationError
 
 from . import __version__
-from .asr import NoAsr, OpenAICompatibleAsr
+from .asr import build_asr
 from .config import settings
 from .devices import DeviceRegistry, TokenSigner, bearer
+from .metrics import SESSIONS, render
+from .models import ModelChain
 from .planner import NullPlanner, OpenAIPlanner
 from .protocol import client_message
 from .readout import ParamSummarizer, RawText
 from .router import EnsembleRouter, FixedRouter
 from .session import Session
 from .talker import NoTalker, ParamTalker
+from .translate import ManchaTranslator, NoTranslator
+from .vision import ManchaPointer, NoPointer
 
 # Logs carry Hindi command text. On a Windows console (cp1252) printing it raised
 # UnicodeEncodeError and killed the command, so always write logs as UTF-8.
@@ -35,19 +39,36 @@ for _stream in (sys.stdout, sys.stderr):
 log = structlog.get_logger()
 
 
-asr = (OpenAICompatibleAsr(settings.asr_url, settings.asr_model, settings.asr_api_key,
-                           language=settings.asr_language or None)
-       if settings.asr_url else NoAsr())
+asr = build_asr(settings.asr_url, settings.asr_api_key, settings.asr_model,
+                settings.asr_languages, settings.asr_fallback_model, settings.asr_timeout_s)
+# One chain per primary model, shared, so a model that failed for the planner is skipped by
+# chat and summaries too.
+_fallbacks = [m.strip() for m in settings.text_fallback_models.split(",") if m.strip()]
+_chat_model = settings.chat_model or settings.planner_model
+text_models = ModelChain([settings.planner_model, *_fallbacks])
+chat_models = (text_models if _chat_model == settings.planner_model
+               else ModelChain([_chat_model, *_fallbacks]))
 planner = (OpenAIPlanner(settings.planner_url, settings.planner_model,
-                         settings.planner_api_key, thinking=settings.planner_thinking)
+                         settings.planner_api_key, thinking=settings.planner_thinking,
+                         chain=text_models)
            if settings.planner_url else NullPlanner())
-talker = (ParamTalker(settings.planner_url, settings.chat_model or settings.planner_model,
-                      settings.planner_api_key) if settings.planner_url else NoTalker())
-router = (EnsembleRouter(settings.planner_url, settings.planner_api_key,
-                         settings.router_model or settings.planner_model)
+talker = (ParamTalker(settings.planner_url, _chat_model, settings.planner_api_key,
+                      chain=chat_models) if settings.planner_url else NoTalker())
+_router_model = settings.router_model or settings.planner_model
+router = (EnsembleRouter(settings.planner_url, settings.planner_api_key, _router_model,
+                         chain=(text_models if _router_model == settings.planner_model
+                                else ModelChain([_router_model, *_fallbacks])))
           if settings.planner_url else FixedRouter())
+_vision_fallbacks = [m.strip() for m in settings.vision_fallback_models.split(",") if m.strip()]
+pointer = (ManchaPointer(settings.planner_url, settings.planner_api_key,
+                         ModelChain([settings.vision_model, *_vision_fallbacks]))
+           if settings.planner_url else NoPointer())
+translator = (ManchaTranslator(settings.planner_url, settings.planner_api_key,
+                               ModelChain([settings.translate_model, *_fallbacks]))
+              if settings.planner_url else NoTranslator())
 summarizer = (ParamSummarizer(settings.planner_url, settings.planner_model,
-                              settings.planner_api_key) if settings.planner_url else RawText())
+                              settings.planner_api_key, chain=text_models)
+              if settings.planner_url else RawText())
 
 devices = DeviceRegistry(Path(settings.devices_file)) if settings.devices_file else None
 signer = TokenSigner(
@@ -91,6 +112,13 @@ async def issue_token(authorization: str | None = Header(None),
     return TokenReply(token=token, expires_in=ttl)
 
 
+@app.get("/metrics")
+async def metrics() -> Response:
+    """For Prometheus, from inside the network only (see metrics.py)."""
+    body, content_type = render()
+    return Response(body, media_type=content_type)
+
+
 @app.get("/healthz")
 async def healthz() -> dict:
     return {"ok": True, "version": __version__, "asr": type(asr).__name__,
@@ -108,6 +136,7 @@ async def session_ws(ws: WebSocket) -> None:
         device = tok.device
     await ws.accept()
     log.info("session_open", device=device)
+    SESSIONS.inc()
 
     async def send(msg: BaseModel) -> None:
         await ws.send_text(msg.model_dump_json(exclude_none=True))
@@ -117,7 +146,8 @@ async def session_ws(ws: WebSocket) -> None:
                       max_planner_steps=settings.max_planner_steps, summarizer=summarizer,
                       talker=talker, router=router,
                       route_timeout=settings.route_timeout_s,
-                      speculate=settings.speculate_planner)
+                      speculate=settings.speculate_planner, pointer=pointer,
+                      translator=translator)
     try:
         while True:
             frame = await ws.receive()
@@ -135,4 +165,5 @@ async def session_ws(ws: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     finally:
+        SESSIONS.dec()
         await session._cancel_task()

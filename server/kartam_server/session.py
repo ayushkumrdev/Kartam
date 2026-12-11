@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 import time
 import uuid
 from collections import deque
@@ -22,6 +23,7 @@ from . import plans, safety
 from .asr import AsrEngine
 from .lexicon import phrase
 from .matcher import match
+from .metrics import COMMAND_SECONDS, COMMANDS, SPEECH_SECONDS
 from .planner import Planner, PlannerContext, Step
 from .protocol import (
     LOCAL_ROUTING,
@@ -34,6 +36,7 @@ from .protocol import (
     Heard,
     Hello,
     Observation,
+    Prefs,
     Say,
     ScreenSummary,
     State,
@@ -45,9 +48,19 @@ from .protocol import (
 from .readout import RawText, Summarizer
 from .router import FixedRouter, Router
 from .talker import NoTalker, Talker
+from .translate import NoTranslator, Translator
+from .vision import NoPointer, Pointer
 
 log = structlog.get_logger()
 IST = timezone(timedelta(hours=5, minutes=30))
+# "Done", "Opened Notepad", "Maine list bana di": a finished task is silent (CLAUDE.md), even
+# when the model forgets. gemma-4-31b said "Maine Notepad mein shopping list bana di"
+# (2026-12-11). Shown on the pill instead.
+_CONFIRMATION = re.compile(
+    r"^(?:done|ok(?:ay)?|sure|opened|opening|i(?:'ve| have)|it(?:'s| is) (?:done|open)"
+    r"|here (?:it|you)|maine|main ne|ho gaya|ho gayi|kar diya|kar di|मैंने|हो गया|हो गई"
+    r"|कर दिया|कर दी|खोल दिया)(?![\w\u0900-\u097f])",  # \b misses Devanagari vowel signs
+    re.IGNORECASE)
 Send = Callable[[object], Awaitable[None]]
 
 
@@ -60,13 +73,16 @@ class Session:
                  action_timeout: float = 10.0, confirm_timeout: float = 20.0,
                  max_planner_steps: int = 15, summarizer: Summarizer | None = None,
                  talker: Talker | None = None, router: Router | None = None,
-                 route_timeout: float = 3.0, speculate: bool = True):
+                 route_timeout: float = 3.0, speculate: bool = True,
+                 pointer: Pointer | None = None, translator: Translator | None = None):
         self.send = send
         self.talker = talker or NoTalker()
         self.router = router or FixedRouter()
         self.route_timeout = route_timeout
         self.speculate = speculate  # start the planner's first step while routing
         self.summarizer = summarizer or RawText()
+        self.pointer = pointer or NoPointer()
+        self.translator = translator or NoTranslator()
         self.asr = asr
         self.planner = planner
         self.action_timeout = action_timeout
@@ -74,6 +90,8 @@ class Session:
         self.max_planner_steps = max_planner_steps
 
         self.lang = "en"
+        self.speech_languages: list[str] = []  # the user's, theirs first; [] = server default
+        self.vision = False  # the user allows a picture of the window (vision fallback)
         self.local_routing = False  # the desktop routes its own transcripts
         self.task: asyncio.Task | None = None
         self.pending: dict[str, asyncio.Future] = {}
@@ -91,8 +109,19 @@ class Session:
         match msg:
             case Hello():
                 self.lang = msg.reply_language
+                self.speech_languages = list(msg.speech_languages)
+                self.vision = msg.vision
                 self.local_routing = LOCAL_ROUTING in msg.capabilities
                 await self.send(Status(state=State.IDLE))
+            case Prefs():
+                if msg.reply_language:
+                    self.lang = msg.reply_language
+                if msg.speech_languages is not None:
+                    self.speech_languages = list(msg.speech_languages)
+                if msg.vision is not None:
+                    self.vision = msg.vision
+                log.info("prefs", reply=self.lang, speech=self.speech_languages,
+                         vision=self.vision)
             case AudioStart():
                 self.audio.clear()
                 self.audio_fmt = msg
@@ -121,7 +150,9 @@ class Session:
             return
         await self.send(Status(state=State.THINKING))
         try:
-            text = await self.asr.transcribe(audio, fmt.codec, fmt.sample_rate)
+            with SPEECH_SECONDS.time():
+                text = await self.asr.transcribe(audio, fmt.codec, fmt.sample_rate,
+                                                 languages=self.speech_languages or None)
         except Exception as e:  # noqa: BLE001 — any ASR failure is reported, never fatal
             log.warning("asr_failed", error=str(e))
             await self.send(Status(state=State.ERROR, text="Couldn't hear that"))
@@ -200,7 +231,9 @@ class Session:
         except TaskFailed as e:
             await self._finish(False, str(e) or phrase("failed", self.lang), route)
         finally:
-            log.info("command_done", route=route, ms=round((time.perf_counter() - t0) * 1000))
+            seconds = time.perf_counter() - t0
+            COMMAND_SECONDS.labels(route).observe(seconds)
+            log.info("command_done", route=route, ms=round(seconds * 1000))
 
     def _planner_context(self, text: str) -> PlannerContext:
         return PlannerContext(command=text, reply_language=self.lang, screen=self.screen,
@@ -214,8 +247,7 @@ class Session:
         ctx = self._planner_context(text)
         talk = asyncio.create_task(
             self.talker.respond(text, list(self.conversation), _now(), self.lang))
-        first = (asyncio.create_task(self.planner.next_action(ctx))
-                 if self.speculate else None)
+        first = (asyncio.create_task(self._next_steps(ctx)) if self.speculate else None)
         try:
             try:
                 intent = (await asyncio.wait_for(self.router.route(text),
@@ -255,41 +287,63 @@ class Session:
                 elif not t.cancelled() and t.exception():  # read it, so it isn't logged
                     log.info("speculation_unused_failed", error=str(t.exception())[:200])
 
+    async def _next_steps(self, ctx: PlannerContext) -> list[Action]:
+        """Up to four actions from one planner call (planners that give one: a list of one)."""
+        if hasattr(self.planner, "next_actions"):
+            steps = await self.planner.next_actions(ctx)
+            return steps or [await self.planner.next_action(ctx)]
+        return [await self.planner.next_action(ctx)]
+
     async def _plan_loop(self, text: str, ctx: PlannerContext | None = None,
                          first: asyncio.Task | None = None) -> None:
         ctx = ctx or self._planner_context(text)
+        ran = 0  # computer steps taken; the cap counts steps, not planner calls
         for _ in range(self.max_planner_steps):
             await self.send(Status(state=State.THINKING))
             if first is not None:
-                action, first = await first, None
+                steps, first = await first, None
             else:
-                action = await self.planner.next_action(ctx)
-            if action.tool == Tool.DONE:
-                ok = action.args.get("ok", True)
-                # Success says nothing unless the planner has an answer the user asked for.
-                said = action.args.get("say") or action.say
-                said = said or ("" if ok else phrase("failed", self.lang))
-                # An answer with no computer step is conversation: the desktop listens again
-                # after speaking it, so the user can just carry on talking.
-                chat = not ctx.history and bool(ok)
-                await self._finish(bool(ok), said, "chat" if chat else "planner",
-                                   follow_up=chat)
-                self.conversation.append((text, said))
-                return
-            recent = [s.action for s in ctx.history[-2:]]
-            if len(recent) == 2 and all(a.tool == action.tool and a.args == action.args
-                                        for a in recent):
-                break  # the same step a third time: the planner is stuck, stop now
-            step = Step(action)
-            try:
-                obs = await self._do(action)
-                step.ok = True
-                if summary := (obs.data or {}).get("summary"):
-                    await self._say(summary)
-            except TaskFailed as e:
-                step.ok, step.error = False, str(e)
-            ctx.history.append(step)
-            ctx.screen = self.screen
+                steps = await self._next_steps(ctx)
+            for i, action in enumerate(steps):
+                if action.tool == Tool.DONE:
+                    ok = action.args.get("ok", True)
+                    # Success says nothing unless the planner has an answer the user asked for.
+                    said = action.args.get("say") or action.say
+                    said = said or ("" if ok else phrase("failed", self.lang))
+                    # An answer with no computer step is conversation: the desktop listens
+                    # again after speaking it, so the user can just carry on talking.
+                    chat = not ctx.history and bool(ok)
+                    if ok and ctx.history and _CONFIRMATION.match(said.strip()):
+                        await self._finish(True, "", "planner", shown=said)
+                        self.conversation.append((text, said))
+                        return
+                    await self._finish(bool(ok), said, "chat" if chat else "planner",
+                                       follow_up=chat)
+                    self.conversation.append((text, said))
+                    return
+                if i > 0 and (action.args.get("target") or {}).get("element") is not None:
+                    break  # numbers from before the last step may point at something else now
+                recent = [s.action for s in ctx.history[-2:]]
+                if len(recent) == 2 and all(a.tool == action.tool and a.args == action.args
+                                            for a in recent):
+                    raise TaskFailed(phrase("failed", self.lang))  # stuck: the same step again
+                if ran >= self.max_planner_steps:
+                    raise TaskFailed(phrase("failed", self.lang))
+                step = Step(action)
+                try:
+                    obs = await self._do(action)
+                    step.ok = True
+                    if action.tool == Tool.ASK_USER:
+                        step.reply = str((obs.data or {}).get("reply", ""))
+                    if summary := (obs.data or {}).get("summary"):
+                        await self._say(summary)
+                except TaskFailed as e:
+                    step.ok, step.error = False, str(e)
+                ran += 1
+                ctx.history.append(step)
+                ctx.screen = self.screen
+                if not step.ok or action.tool == Tool.ASK_USER:
+                    break  # the planner decides what to do about a failure or an answer
         raise TaskFailed(phrase("failed", self.lang))
 
     # ── Actions ─────────────────────────────────────────────────────────────────────────────
@@ -307,12 +361,49 @@ class Session:
             raise TaskFailed()
         if obs.screen:
             self.screen = obs.screen
+        if not obs.ok and obs.error == "not_found" and action.tool == Tool.CLICK:
+            obs = await self._click_by_sight(action) or obs
+        if not obs.ok and obs.error == "no_selection":
+            raise TaskFailed(phrase("no_selection", self.lang))
         if not obs.ok:
             raise TaskFailed(obs.error or "")
         if action.tool == Tool.READ_SCREEN and obs.data and obs.data.get("text"):
             # Spoken as the command's result (see _run), not as raw accessibility text.
             await self.send(Status(state=State.THINKING))
-            obs.data["summary"] = await self.summarizer.summarize(obs.data["text"], self.lang)
+            if to := action.args.get("translate_to"):
+                said = await self.translator.translate(obs.data["text"], str(to))
+                if not said:
+                    raise TaskFailed(phrase("no_translation", self.lang))
+                obs.data["summary"] = said
+            else:
+                obs.data["summary"] = await self.summarizer.summarize(obs.data["text"],
+                                                                      self.lang)
+        return obs
+
+    async def _click_by_sight(self, action: Action) -> Observation | None:
+        """The tree had no match: with the user's vision switch on, a picture of the window,
+        the vision model points, the device clicks there. The device checks the window is still
+        the one in the picture and judges what is under the point with its own safety rules."""
+        t = action.args.get("target") or {}
+        what = " ".join(str(t[k]) for k in ("description", "name", "name_contains", "role")
+                        if t.get(k))
+        if not (self.vision and what) or t.get("element") is not None:
+            return None
+        shot = await self._roundtrip(Action(tool=Tool.CAPTURE, args={}), self.action_timeout)
+        if not (isinstance(shot, Observation) and shot.ok and shot.data
+                and shot.data.get("image")):
+            return None
+        point = await self.pointer.point(shot.data["image"], what)
+        log.info("vision_point", found=point is not None)
+        if point is None:
+            return None
+        click = Action(tool=Tool.CLICK, args={"target": {"point": list(point),
+                                                         "description": what}}, say=action.say)
+        obs = await self._roundtrip(click, self.action_timeout)
+        if not isinstance(obs, Observation):
+            return None
+        if obs.screen:
+            self.screen = obs.screen
         return obs
 
     async def _confirm(self, action: Action) -> bool:
@@ -353,6 +444,7 @@ class Session:
         """End a command. `text` is spoken (empty: silent); `shown` only appears on the pill."""
         if text:
             self.last_said = text
+        COMMANDS.labels(route, "ok" if ok else "failed").inc()
         await self.send(Done(ok=ok, text=text, route=route, follow_up=follow_up and bool(text)))
         await self.send(Status(state=State.DONE if ok else State.ERROR, text=text or shown))
 

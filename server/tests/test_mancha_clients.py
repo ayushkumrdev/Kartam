@@ -1,8 +1,10 @@
+
 """Planner and ASR clients against a mock of Mancha's OpenAI-compatible API."""
 
 import json
 
 import httpx
+import pytest
 
 from kartam_server.asr import OpenAICompatibleAsr
 from kartam_server.planner import OpenAIPlanner, PlannerContext, parse_action
@@ -83,3 +85,24 @@ async def test_shrutam_transcription_sends_wav_and_language():
     assert seen["path"] == "/v1/audio/transcriptions"
     assert b"shrutam-2.5" in seen["body"] and b'name="language"' in seen["body"]
     assert b"RIFF" in seen["body"]  # PCM wrapped as WAV
+
+
+def test_planner_reply_with_steps_or_one_action():
+    from kartam_server.planner import parse_actions
+
+    two = parse_actions('{"steps": [{"tool": "open_app", "args": {"name": "notepad"}},'
+                        ' {"tool": "type_text", "args": {"text": "hi"}}]}')
+    assert [a.tool.value for a in two] == ["open_app", "type_text"]
+    assert parse_actions('{"tool": "look", "args": {}}')[0].tool.value == "look"
+    cut = parse_actions('{"steps": [{"tool": "done", "args": {"say": ""}},'
+                        ' {"tool": "open_app", "args": {"name": "x"}}]}')
+    assert [a.tool.value for a in cut] == ["done"]  # nothing runs after done
+    with pytest.raises(ValueError):
+        parse_actions('{"steps": [{"tool": "capture", "args": {}}]}')  # never the planner's
+
+
+def test_a_bare_domain_becomes_a_link():
+    from kartam_server.planner import parse_actions
+
+    a = parse_actions('{"steps": [{"tool": "open_url", "args": {"url": "mail.google.com"}}]}')[0]
+    assert a.args["url"] == "https://mail.google.com"
